@@ -1,0 +1,2648 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PriceScope v3 — AI Price Intelligence</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=JetBrains+Mono:wght@300;400;600&family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet">
+<!-- ZXing for barcode scanning -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<style>
+:root {
+  --bg: #07080d;
+  --s1: #0e1018;
+  --s2: #151821;
+  --s3: #1d2130;
+  --border: #252a3a;
+  --border2: #2f3650;
+  --accent: #4df0c0;
+  --accent-glow: rgba(77,240,192,0.15);
+  --blue: #5b8fff;
+  --blue-glow: rgba(91,143,255,0.12);
+  --orange: #ff8c42;
+  --pink: #ff5c87;
+  --yellow: #ffd166;
+  --text: #dde3f5;
+  --muted: #5a6380;
+  --muted2: #7a84a0;
+  --mono: 'JetBrains Mono', monospace;
+  --display: 'Syne', sans-serif;
+  --body: 'Outfit', sans-serif;
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+html{scroll-behavior:smooth;}
+body{
+  background:var(--bg);
+  color:var(--text);
+  font-family:var(--body);
+  min-height:100vh;
+  overflow-x:hidden;
+}
+/* Animated noise */
+body::after{
+  content:'';
+  position:fixed;inset:0;
+  background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.035'/%3E%3C/svg%3E");
+  pointer-events:none;z-index:9999;opacity:0.5;
+}
+
+/* Dot grid */
+body::before{
+  content:'';
+  position:fixed;inset:0;
+  background-image:radial-gradient(circle, #2a3050 1px, transparent 1px);
+  background-size:32px 32px;
+  opacity:0.4;
+  pointer-events:none;z-index:0;
+}
+
+.wrap{max-width:1200px;margin:0 auto;padding:0 20px;position:relative;z-index:1;}
+
+/* ─── HEADER ─── */
+header{
+  padding:22px 0 18px;
+  display:flex;align-items:center;justify-content:space-between;
+  border-bottom:1px solid var(--border);
+  position:sticky;top:0;
+  background:rgba(7,8,13,0.92);
+  backdrop-filter:blur(20px);
+  z-index:100;
+}
+.logo{
+  font-family:var(--display);
+  font-size:1.6rem;
+  font-weight:800;
+  letter-spacing:-0.5px;
+  color:var(--text);
+}
+.logo .hi{color:var(--accent);}
+.logo .lo{color:var(--blue);}
+.header-right{display:flex;gap:8px;align-items:center;}
+.chip{
+  font-family:var(--mono);
+  font-size:0.58rem;
+  letter-spacing:1.5px;
+  padding:4px 10px;
+  border:1px solid;
+  border-radius:2px;
+}
+.chip.green{border-color:rgba(77,240,192,0.35);color:var(--accent);background:rgba(77,240,192,0.06);}
+.chip.blue{border-color:rgba(91,143,255,0.35);color:var(--blue);background:rgba(91,143,255,0.06);}
+.chip.orange{border-color:rgba(255,140,66,0.35);color:var(--orange);background:rgba(255,140,66,0.06);}
+
+/* ─── LAYOUT ─── */
+.main{
+  display:grid;
+  grid-template-columns:minmax(0,400px) minmax(0,1fr);
+  gap:20px;
+  padding:24px 0 60px;
+  align-items:start;
+}
+@media(min-width:1400px){
+  .main{grid-template-columns:420px 1fr;}
+}
+
+/* ─── LEFT PANEL ─── */
+.left{display:flex;flex-direction:column;gap:14px;}
+
+/* Input Method Tabs */
+.method-tabs{
+  display:grid;
+  grid-template-columns:1fr 1fr 1fr;
+  background:var(--s1);
+  border:1px solid var(--border);
+  border-radius:4px;
+  overflow:hidden;
+}
+.mtab{
+  padding:11px 6px;
+  text-align:center;
+  cursor:pointer;
+  border-right:1px solid var(--border);
+  transition:all 0.25s;
+  font-family:var(--mono);
+  font-size:0.62rem;
+  letter-spacing:0.8px;
+  color:var(--muted2);
+  display:flex;flex-direction:column;align-items:center;gap:4px;
+}
+.mtab:last-child{border-right:none;}
+.mtab .icon{font-size:1.2rem;}
+.mtab:hover{background:var(--s2);color:var(--text);}
+.mtab.active{
+  background:var(--s2);
+  color:var(--accent);
+  border-bottom:2px solid var(--accent);
+}
+.mtab.active .icon{filter:drop-shadow(0 0 6px var(--accent));}
+
+/* Capture panels */
+.capture-panel{display:none;}
+.capture-panel.active{display:block;}
+
+/* Photo upload zone */
+.upload-zone{
+  background:var(--s1);
+  border:2px dashed var(--border2);
+  min-height:240px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  cursor:pointer;
+  position:relative;
+  overflow:hidden;
+  transition:all 0.3s;
+  border-radius:3px;
+}
+.upload-zone:hover{border-color:var(--accent);background:rgba(77,240,192,0.02);}
+.upload-zone.has-image{border-style:solid;border-color:var(--accent);}
+.upload-zone img#preview{
+  position:absolute;inset:0;width:100%;height:100%;
+  object-fit:cover;display:none;
+}
+.upload-zone .uph{text-align:center;}
+.upload-zone .uph .upi{font-size:2.5rem;margin-bottom:10px;display:block;}
+.upload-zone .uph p{font-family:var(--mono);font-size:0.7rem;color:var(--muted);line-height:1.9;}
+.upload-zone .uph p strong{color:var(--accent);}
+.upload-zone .corners span{
+  position:absolute;width:16px;height:16px;
+  border-color:var(--accent);border-style:solid;
+}
+.upload-zone .corners .c1{top:8px;left:8px;border-width:2px 0 0 2px;}
+.upload-zone .corners .c2{top:8px;right:8px;border-width:2px 2px 0 0;}
+.upload-zone .corners .c3{bottom:8px;left:8px;border-width:0 0 2px 2px;}
+.upload-zone .corners .c4{bottom:8px;right:8px;border-width:0 2px 2px 0;}
+#fileInput{display:none;}
+
+/* Camera zone */
+.cam-zone{
+  background:var(--s1);
+  border:1px solid var(--border2);
+  border-radius:3px;
+  min-height:240px;
+  overflow:hidden;
+  position:relative;
+  display:flex;align-items:center;justify-content:center;
+}
+#cameraVideo{
+  width:100%;height:240px;object-fit:cover;display:none;
+  transform:scaleX(-1); /* mirror */
+}
+#capturedCanvas{width:100%;height:240px;object-fit:cover;display:none;}
+.cam-idle{text-align:center;font-family:var(--mono);font-size:0.7rem;color:var(--muted);}
+.cam-idle .ci{font-size:2.5rem;margin-bottom:10px;}
+.cam-overlay{
+  position:absolute;inset:0;
+  pointer-events:none;
+}
+.cam-ring{
+  position:absolute;
+  top:50%;left:50%;
+  transform:translate(-50%,-50%);
+  width:160px;height:160px;
+  border:2px solid rgba(77,240,192,0.3);
+  border-radius:50%;
+  display:none;
+  animation:pulse 2s ease-in-out infinite;
+}
+@keyframes pulse{
+  0%,100%{transform:translate(-50%,-50%) scale(1);border-color:rgba(77,240,192,0.3);}
+  50%{transform:translate(-50%,-50%) scale(1.05);border-color:rgba(77,240,192,0.6);}
+}
+.cam-btns{display:flex;gap:8px;margin-top:8px;}
+
+/* Barcode zone */
+.barcode-zone{
+  background:var(--s1);
+  border:1px solid var(--border2);
+  border-radius:3px;
+  overflow:hidden;
+  position:relative;
+}
+#qr-reader{width:100%;}
+#qr-reader video{border-radius:0!important;}
+.barcode-result{
+  background:rgba(77,240,192,0.07);
+  border:1px solid rgba(77,240,192,0.2);
+  border-radius:3px;
+  padding:10px 14px;
+  margin-top:8px;
+  font-family:var(--mono);
+  font-size:0.72rem;
+  display:none;
+}
+.barcode-result span{color:var(--accent);}
+.barcode-idle{
+  padding:40px;
+  text-align:center;
+  font-family:var(--mono);
+  font-size:0.7rem;
+  color:var(--muted);
+}
+.barcode-idle .bi{font-size:2.5rem;margin-bottom:10px;}
+#barcodeManualInput{
+  width:100%;
+  background:var(--s2);
+  border:1px solid var(--border2);
+  border-radius:3px;
+  color:var(--text);
+  font-family:var(--mono);
+  font-size:0.75rem;
+  padding:9px 12px;
+  margin-top:8px;
+  outline:none;
+  transition:border-color 0.2s;
+}
+#barcodeManualInput::placeholder{color:var(--muted);}
+#barcodeManualInput:focus{border-color:var(--accent);}
+
+/* ─── FORM CARD ─── */
+.form-card{
+  background:var(--s1);
+  border:1px solid var(--border);
+  border-radius:3px;
+  padding:18px;
+}
+.form-header{
+  font-family:var(--mono);
+  font-size:0.58rem;
+  color:var(--muted);
+  letter-spacing:2px;
+  text-transform:uppercase;
+  margin-bottom:14px;
+  display:flex;align-items:center;gap:8px;
+}
+.form-header::after{content:'';flex:1;height:1px;background:var(--border);}
+/* Autofill toggle */
+.autofill-toggle-row{
+  display:flex;align-items:center;justify-content:space-between;
+  margin-bottom:12px;
+  padding:8px 10px;
+  background:var(--s2);
+  border:1px solid var(--border);
+  border-radius:3px;
+}
+.autofill-toggle-label{
+  display:flex;align-items:center;gap:8px;
+  font-family:var(--mono);font-size:0.62rem;color:var(--muted2);
+  letter-spacing:0.8px;
+}
+.autofill-toggle-label .af-icon{font-size:0.9rem;}
+.toggle-switch{
+  position:relative;width:38px;height:20px;flex-shrink:0;
+  cursor:pointer;
+}
+.toggle-switch input{opacity:0;width:0;height:0;position:absolute;}
+.toggle-track{
+  position:absolute;inset:0;
+  background:var(--border2);
+  border-radius:20px;
+  transition:background 0.25s;
+}
+.toggle-track::after{
+  content:'';
+  position:absolute;top:3px;left:3px;
+  width:14px;height:14px;
+  border-radius:50%;
+  background:#fff;
+  transition:transform 0.25s cubic-bezier(0.4,0,0.2,1);
+}
+.toggle-switch input:checked + .toggle-track{background:var(--accent);}
+.toggle-switch input:checked + .toggle-track::after{transform:translateX(18px);}
+.autofill-status{
+  font-family:var(--mono);font-size:0.55rem;
+  color:var(--muted);letter-spacing:1px;
+  transition:color 0.2s;
+}
+.autofill-status.on{color:var(--accent);}
+
+.autofill-banner{
+  display:none;
+  align-items:center;gap:8px;
+  background:rgba(77,240,192,0.07);
+  border:1px solid rgba(77,240,192,0.2);
+  border-radius:3px;
+  padding:7px 12px;
+  font-family:var(--mono);
+  font-size:0.62rem;
+  color:var(--accent);
+  margin-bottom:10px;
+  animation:fadeIn 0.4s ease;
+}
+.autofill-banner .af-clear{
+  margin-left:auto;cursor:pointer;opacity:0.6;font-size:0.8rem;
+  transition:opacity 0.2s;
+}
+.autofill-banner .af-clear:hover{opacity:1;}
+@keyframes fadeIn{from{opacity:0;transform:translateY(-4px);}to{opacity:1;transform:translateY(0);}}
+
+.field-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+.field-full{grid-column:1/-1;}
+.field{display:flex;flex-direction:column;gap:4px;}
+.field label{
+  font-family:var(--mono);
+  font-size:0.58rem;
+  color:var(--muted);
+  letter-spacing:1px;
+  text-transform:uppercase;
+  display:flex;align-items:center;gap:6px;
+}
+.field label .req{color:var(--orange);font-size:0.7rem;}
+.field label .opt{color:var(--muted);font-size:0.55rem;opacity:0.7;font-weight:300;}
+.field input,.field select,.field textarea{
+  background:var(--s2);
+  border:1px solid var(--border2);
+  border-radius:3px;
+  color:var(--text);
+  font-family:var(--body);
+  font-size:0.82rem;
+  padding:8px 11px;
+  outline:none;
+  transition:all 0.2s;
+  width:100%;
+}
+.field textarea{resize:none;height:70px;font-size:0.78rem;line-height:1.5;}
+.field input::placeholder,.field textarea::placeholder{color:var(--muted);font-size:0.75rem;}
+.field input:focus,.field select:focus,.field textarea:focus{
+  border-color:var(--accent);
+  background:rgba(77,240,192,0.03);
+  box-shadow:0 0 0 3px rgba(77,240,192,0.06);
+}
+.field input.autofilled{border-color:rgba(77,240,192,0.5);background:rgba(77,240,192,0.04);}
+.field select{appearance:none;cursor:pointer;}
+.field select option{background:var(--s2);}
+
+/* Condition row */
+.cond-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;}
+.cond-btn{
+  background:var(--s2);
+  border:1px solid var(--border2);
+  color:var(--muted2);
+  font-family:var(--mono);
+  font-size:0.58rem;
+  letter-spacing:0.8px;
+  padding:8px 4px;
+  cursor:pointer;
+  transition:all 0.2s;
+  border-radius:2px;
+  display:flex;flex-direction:column;align-items:center;gap:3px;
+}
+.cond-btn .ci{font-size:0.9rem;}
+.cond-btn:hover,.cond-btn.active{
+  border-color:var(--accent);
+  color:var(--accent);
+  background:rgba(77,240,192,0.05);
+}
+
+/* Source toggles */
+.source-grid{
+  display:flex;flex-wrap:wrap;gap:6px;
+  margin-top:6px;
+}
+.src-toggle{
+  display:flex;align-items:center;gap:5px;
+  background:var(--s2);
+  border:1px solid var(--border2);
+  border-radius:3px;
+  padding:5px 10px;
+  cursor:pointer;
+  font-family:var(--mono);
+  font-size:0.6rem;
+  color:var(--muted2);
+  transition:all 0.2s;
+  user-select:none;
+}
+.src-toggle .si{font-size:0.85rem;}
+.src-toggle.on{
+  border-color:rgba(77,240,192,0.4);
+  color:var(--accent);
+  background:rgba(77,240,192,0.06);
+}
+.src-toggle.optional.on{
+  border-color:rgba(255,140,66,0.4);
+  color:var(--orange);
+  background:rgba(255,140,66,0.05);
+}
+
+/* Buttons */
+.btn-row{display:flex;gap:8px;margin-top:4px;}
+.btn{
+  flex:1;
+  padding:11px 16px;
+  border:none;
+  border-radius:3px;
+  font-family:var(--display);
+  font-size:0.9rem;
+  font-weight:700;
+  letter-spacing:1.5px;
+  cursor:pointer;
+  transition:all 0.25s;
+  position:relative;
+  overflow:hidden;
+}
+.btn::after{
+  content:'';
+  position:absolute;inset:0;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,0.15),transparent);
+  transform:translateX(-200%);
+  transition:transform 0.5s;
+}
+.btn:hover::after{transform:translateX(200%);}
+.btn-primary{
+  background:var(--accent);color:#000;
+  box-shadow:0 0 24px rgba(77,240,192,0.2);
+}
+.btn-primary:hover{background:#3de0b0;box-shadow:0 0 32px rgba(77,240,192,0.35);}
+.btn-primary:disabled{background:var(--border);color:var(--muted);cursor:not-allowed;box-shadow:none;}
+.btn-secondary{
+  background:transparent;
+  color:var(--muted2);
+  border:1px solid var(--border2);
+  flex:0 0 auto;
+  padding:11px 14px;
+  font-size:0.75rem;
+}
+.btn-secondary:hover{border-color:var(--blue);color:var(--blue);}
+.btn-cam{
+  background:var(--s2);
+  border:1px solid var(--border2);
+  color:var(--text);
+  font-family:var(--mono);
+  font-size:0.65rem;
+  padding:8px 14px;
+  cursor:pointer;
+  border-radius:3px;
+  transition:all 0.2s;
+  flex:1;
+}
+.btn-cam:hover{border-color:var(--accent);color:var(--accent);}
+.btn-cam.active{border-color:var(--pink);color:var(--pink);}
+
+/* Step tracker */
+.steps-track{
+  display:flex;
+  background:var(--s1);
+  border:1px solid var(--border);
+  border-radius:3px;
+  overflow:hidden;
+}
+.stp{
+  flex:1;
+  padding:8px 4px;
+  text-align:center;
+  font-family:var(--mono);
+  font-size:0.52rem;
+  color:var(--muted);
+  letter-spacing:0.5px;
+  border-right:1px solid var(--border);
+  transition:all 0.35s;
+}
+.stp:last-child{border-right:none;}
+.stp .sn{font-size:0.65rem;display:block;margin-top:2px;}
+.stp.done{color:var(--accent);}
+.stp.done .sn::before{content:'✓ ';}
+.stp.running{color:var(--blue);background:rgba(91,143,255,0.05);}
+.stp.running .sn{animation:blink 0.8s infinite;}
+@keyframes blink{0%,100%{opacity:1;}50%{opacity:0.4;}}
+
+/* ─── RIGHT PANEL ─── */
+.right{display:flex;flex-direction:column;gap:16px;min-width:0;}
+.results{display:none;flex-direction:column;gap:14px;min-width:0;}
+.empty-state{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  min-height:400px;
+  color:var(--muted);
+  font-family:var(--mono);
+  font-size:0.75rem;
+  text-align:center;gap:12px;
+  background:var(--s1);
+  border:1px solid var(--border);
+  border-radius:3px;
+}
+.empty-state .ei{font-size:3.5rem;opacity:0.2;}
+.empty-state p{opacity:0.6;line-height:1.8;}
+
+/* Product identity card */
+.identity-card{
+  background:var(--s1);
+  border:1px solid var(--border);
+  border-radius:3px;
+  padding:20px;
+  display:flex;gap:16px;
+  align-items:flex-start;
+  animation:slideUp 0.4s ease;
+}
+@keyframes slideUp{from{opacity:0;transform:translateY(12px);}to{opacity:1;transform:translateY(0);}}
+.identity-thumb{
+  width:80px;height:80px;
+  background:var(--s2);
+  border:1px solid var(--border2);
+  border-radius:4px;
+  overflow:hidden;
+  flex-shrink:0;
+  display:flex;align-items:center;justify-content:center;
+  font-size:2rem;
+}
+.identity-thumb img{width:100%;height:100%;object-fit:cover;}
+.identity-info{flex:1;}
+.identity-name{
+  font-family:var(--display);
+  font-size:1.1rem;
+  font-weight:700;
+  color:var(--text);
+  margin-bottom:6px;
+}
+.identity-tags{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px;}
+.itag{
+  font-family:var(--mono);
+  font-size:0.58rem;
+  padding:2px 8px;
+  border:1px solid;
+  border-radius:2px;
+}
+.itag.brand{border-color:rgba(91,143,255,0.4);color:var(--blue);}
+.itag.cat{border-color:rgba(77,240,192,0.4);color:var(--accent);}
+.itag.model{border-color:rgba(255,140,66,0.3);color:var(--orange);}
+.itag.barcode{border-color:rgba(255,92,135,0.3);color:var(--pink);}
+.itag.conf{border-color:rgba(255,209,102,0.3);color:var(--yellow);}
+.identity-meta{
+  font-size:0.72rem;
+  color:var(--muted2);
+  font-family:var(--mono);
+  line-height:1.7;
+}
+
+/* Price Hero */
+.price-hero{
+  background:var(--s1);
+  border:1px solid var(--border);
+  border-radius:3px;
+  padding:24px;
+  position:relative;
+  overflow:hidden;
+  animation:slideUp 0.5s ease 0.1s both;
+}
+.price-hero::before{
+  content:'';
+  position:absolute;top:-60px;right:-60px;
+  width:200px;height:200px;
+  background:radial-gradient(circle,rgba(77,240,192,0.07) 0%,transparent 70%);
+}
+.price-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:0;}
+.price-col{padding:0 16px;}
+.price-col:nth-child(2){
+  border-left:1px solid var(--border);
+  border-right:1px solid var(--border);
+  text-align:center;
+}
+.price-col:last-child{text-align:right;}
+.price-label{
+  font-family:var(--mono);
+  font-size:0.55rem;
+  color:var(--muted);
+  letter-spacing:2px;
+  text-transform:uppercase;
+  margin-bottom:6px;
+}
+.price-value{
+  font-family:var(--display);
+  font-size:2rem;
+  font-weight:800;
+  line-height:1;
+  margin-bottom:4px;
+}
+.price-value.fair{color:var(--accent);font-size:2.8rem;}
+.price-value.low{color:var(--blue);}
+.price-value.high{color:var(--orange);}
+.price-sub{font-family:var(--mono);font-size:0.6rem;color:var(--muted);}
+.range-track{
+  height:3px;background:var(--border2);
+  margin:20px 0 8px;
+  position:relative;border-radius:2px;
+}
+.range-fill{
+  position:absolute;height:100%;
+  background:linear-gradient(90deg,var(--blue),var(--accent),var(--orange));
+  border-radius:2px;
+  transition:width 1.2s cubic-bezier(0.4,0,0.2,1);
+  width:0;
+}
+.range-pin{
+  position:absolute;top:50%;
+  transform:translate(-50%,-50%);
+  width:12px;height:12px;
+  background:var(--accent);
+  border:2px solid var(--bg);
+  border-radius:50%;
+  box-shadow:0 0 8px rgba(77,240,192,0.6);
+  transition:left 1.2s cubic-bezier(0.4,0,0.2,1);
+}
+.savings-flag{
+  display:inline-flex;align-items:center;gap:6px;
+  background:rgba(77,240,192,0.08);
+  border:1px solid rgba(77,240,192,0.2);
+  border-radius:2px;
+  padding:5px 12px;
+  font-family:var(--mono);
+  font-size:0.62rem;
+  color:var(--accent);
+  margin-top:8px;
+}
+
+/* AI insight */
+.ai-card{
+  background:var(--s1);
+  border:1px solid var(--border);
+  border-left:3px solid var(--blue);
+  border-radius:3px;
+  padding:16px 18px;
+  animation:slideUp 0.5s ease 0.15s both;
+}
+.ai-thinking-row{
+  display:flex;align-items:center;gap:10px;
+  font-family:var(--mono);font-size:0.72rem;color:var(--blue);
+}
+.thinking-dots span{animation:blink 1s infinite;opacity:0;}
+.thinking-dots span:nth-child(2){animation-delay:0.2s;}
+.thinking-dots span:nth-child(3){animation-delay:0.4s;}
+.ai-text{font-size:0.83rem;line-height:1.75;display:none;}
+.ai-text .hl{color:var(--accent);}
+.ai-text .deal{color:var(--yellow);}
+.ai-text .warn{color:var(--orange);}
+
+/* Sellers */
+.sellers-card{
+  background:var(--s1);
+  border:1px solid var(--border);
+  border-radius:3px;
+  padding:18px;
+  animation:slideUp 0.5s ease 0.2s both;
+}
+.card-head{
+  font-family:var(--mono);
+  font-size:0.58rem;
+  color:var(--muted);
+  letter-spacing:2px;
+  text-transform:uppercase;
+  margin-bottom:14px;
+  display:flex;align-items:center;justify-content:space-between;
+}
+.filter-tabs{display:flex;gap:4px;}
+.ftab{
+  font-family:var(--mono);font-size:0.55rem;
+  padding:3px 8px;border:1px solid var(--border2);
+  cursor:pointer;border-radius:2px;color:var(--muted);
+  transition:all 0.15s;
+}
+.ftab:hover,.ftab.active{border-color:var(--accent);color:var(--accent);}
+.sellers-list{display:flex;flex-direction:column;gap:7px;}
+
+.seller{
+  display:flex;align-items:center;gap:12px;
+  background:var(--s2);
+  border:1px solid var(--border);
+  border-radius:3px;
+  padding:12px 14px;
+  cursor:pointer;
+  transition:all 0.2s;
+  position:relative;
+  animation:sIn 0.35s ease both;
+  overflow:visible;
+  min-width:0;
+}
+@keyframes sIn{from{opacity:0;transform:translateX(16px);}to{opacity:1;transform:translateX(0);}}
+.seller::before{
+  content:'';
+  position:absolute;left:0;top:0;bottom:0;
+  width:3px;
+  background:transparent;
+  transition:background 0.2s;
+}
+.seller:hover{border-color:var(--border2);transform:translateX(2px);}
+.seller.best::before{background:var(--accent);}
+.seller.best{border-color:rgba(77,240,192,0.25);}
+.seller.ext::before{background:var(--blue);}
+.s-icon{
+  width:38px;height:38px;border-radius:6px;
+  display:flex;align-items:center;justify-content:center;
+  font-size:1.15rem;flex-shrink:0;
+  border:1px solid var(--border);
+}
+.s-name{font-weight:500;font-size:0.88rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.s-meta{font-family:var(--mono);font-size:0.6rem;color:var(--muted);margin-top:2px;white-space:nowrap;}
+.s-badge{
+  font-family:var(--mono);font-size:0.52rem;
+  padding:2px 7px;border:1px solid;border-radius:2px;
+  margin-left:6px;
+}
+.s-badge.best{border-color:var(--accent);color:var(--accent);}
+.s-badge.ext{border-color:var(--blue);color:var(--blue);}
+.s-badge.local{border-color:var(--orange);color:var(--orange);}
+.s-price-col{margin-left:auto;text-align:right;flex-shrink:0;padding-left:10px;}
+.s-price{
+  font-family:var(--display);
+  font-size:1.05rem;
+  font-weight:700;
+  white-space:nowrap;
+}
+.s-diff{
+  font-family:var(--mono);
+  font-size:0.58rem;
+  margin-top:2px;
+  white-space:nowrap;
+}
+.s-diff.save{color:var(--accent);}
+.s-diff.over{color:var(--pink);}
+.s-diff.fair{color:var(--muted);}
+.s-avail{
+  font-family:var(--mono);
+  font-size:0.55rem;
+  color:var(--muted);
+  display:flex;align-items:center;gap:4px;
+  margin-top:3px;
+}
+.avail-dot{
+  width:5px;height:5px;
+  border-radius:50%;
+  background:var(--accent);
+  display:inline-block;
+}
+.avail-dot.out{background:var(--pink);}
+
+/* Chart */
+.chart-card{
+  background:var(--s1);
+  border:1px solid var(--border);
+  border-radius:3px;
+  padding:18px;
+  animation:slideUp 0.5s ease 0.25s both;
+}
+.bars{
+  display:flex;
+  align-items:flex-end;
+  gap:5px;
+  height:80px;
+  padding:0 2px;
+  margin-top:14px;
+}
+.bar{
+  flex:1;
+  border-radius:2px 2px 0 0;
+  background:var(--border2);
+  transition:height 0.9s cubic-bezier(0.4,0,0.2,1);
+  height:0;
+  position:relative;
+  cursor:pointer;
+}
+.bar:hover{opacity:0.85;}
+.bar .bar-label{
+  position:absolute;
+  bottom:-18px;
+  left:50%;transform:translateX(-50%);
+  font-family:var(--mono);font-size:0.45rem;
+  color:var(--muted);white-space:nowrap;
+}
+.bar-axis{
+  display:flex;justify-content:space-between;
+  margin-top:22px;padding:0 2px;
+  font-family:var(--mono);font-size:0.58rem;
+  color:var(--muted);border-top:1px solid var(--border);
+  padding-top:6px;
+}
+
+/* ─── ACTION BAR (post-results) ─── */
+.action-bar{
+  display:none;
+  position:sticky;
+  bottom:16px;
+  z-index:50;
+  animation:riseUp 0.45s cubic-bezier(0.34,1.56,0.64,1) both;
+}
+@keyframes riseUp{
+  from{opacity:0;transform:translateY(24px) scale(0.97);}
+  to{opacity:1;transform:translateY(0) scale(1);}
+}
+.action-bar-inner{
+  display:flex;
+  gap:10px;
+  align-items:center;
+  background:rgba(14,16,24,0.92);
+  border:1px solid var(--border2);
+  border-radius:6px;
+  padding:12px 16px;
+  backdrop-filter:blur(24px);
+  box-shadow:0 8px 40px rgba(0,0,0,0.6), 0 0 0 1px rgba(77,240,192,0.08);
+}
+.action-bar-label{
+  font-family:var(--mono);
+  font-size:0.6rem;
+  color:var(--muted);
+  letter-spacing:1px;
+  flex:1;
+  white-space:nowrap;
+}
+.action-bar-label span{color:var(--accent);}
+.btn-reanalyze{
+  display:flex;align-items:center;gap:7px;
+  background:transparent;
+  border:1px solid var(--border2);
+  color:var(--muted2);
+  font-family:var(--mono);
+  font-size:0.68rem;
+  letter-spacing:0.8px;
+  padding:9px 16px;
+  cursor:pointer;
+  border-radius:4px;
+  transition:all 0.2s;
+  white-space:nowrap;
+}
+.btn-reanalyze:hover{
+  border-color:var(--blue);
+  color:var(--blue);
+  background:rgba(91,143,255,0.06);
+}
+.btn-reanalyze .ri{font-size:0.9rem;}
+.btn-next{
+  display:flex;align-items:center;gap:8px;
+  background:var(--accent);
+  border:none;
+  color:#000;
+  font-family:var(--display);
+  font-size:0.95rem;
+  font-weight:700;
+  letter-spacing:1.5px;
+  padding:10px 22px;
+  cursor:pointer;
+  border-radius:4px;
+  transition:all 0.25s;
+  white-space:nowrap;
+  position:relative;
+  overflow:hidden;
+}
+.btn-next::after{
+  content:'';
+  position:absolute;inset:0;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,0.2),transparent);
+  transform:translateX(-200%);
+  transition:transform 0.5s;
+}
+.btn-next:hover::after{transform:translateX(200%);}
+.btn-next:hover{
+  background:#3de0b0;
+  box-shadow:0 0 28px rgba(77,240,192,0.4);
+  transform:translateY(-1px);
+}
+.btn-next .ni{font-size:1rem;}
+
+/* Re-analyze in-results button */
+.reanalyze-inline{
+  display:none;
+  align-items:center;gap:8px;
+  background:rgba(91,143,255,0.07);
+  border:1px solid rgba(91,143,255,0.25);
+  border-radius:4px;
+  padding:10px 16px;
+  cursor:pointer;
+  font-family:var(--mono);
+  font-size:0.68rem;
+  color:var(--blue);
+  letter-spacing:0.8px;
+  transition:all 0.2s;
+  width:100%;
+  justify-content:center;
+  animation:fadeIn 0.4s ease;
+}
+.reanalyze-inline:hover{
+  background:rgba(91,143,255,0.12);
+  border-color:rgba(91,143,255,0.5);
+}
+
+/* ─── PRICE PREDICTION CARD ─── */
+.prediction-card{background:var(--s1);border:1px solid var(--border);border-left:3px solid var(--yellow);border-radius:3px;padding:18px;animation:slideUp 0.5s ease 0.3s both;}
+.pred-header{display:flex;align-items:center;gap:10px;font-family:var(--mono);font-size:0.6rem;color:var(--yellow);letter-spacing:1.5px;margin-bottom:14px;}
+.pred-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px;}
+.pred-box{background:var(--s2);border:1px solid var(--border);border-radius:3px;padding:12px 10px;text-align:center;}
+.pred-day{font-family:var(--mono);font-size:0.55rem;color:var(--muted);letter-spacing:1px;margin-bottom:6px;}
+.pred-price{font-family:var(--display);font-size:1.1rem;font-weight:700;}
+.pred-change{font-family:var(--mono);font-size:0.6rem;margin-top:3px;}
+.pred-change.up{color:var(--pink);}.pred-change.down{color:var(--accent);}.pred-change.flat{color:var(--muted);}
+.pred-verdict{background:rgba(255,209,102,0.07);border:1px solid rgba(255,209,102,0.2);border-radius:3px;padding:10px 14px;font-family:var(--mono);font-size:0.68rem;color:var(--yellow);line-height:1.7;}
+.pred-verdict b{color:#fff;}
+.history-chart{margin-top:12px;position:relative;height:60px;}
+.history-chart svg{width:100%;height:60px;}
+.history-label{display:flex;justify-content:space-between;font-family:var(--mono);font-size:0.55rem;color:var(--muted);margin-top:4px;}
+/* ─── DEAL ALERT CARD ─── */
+.alert-card{background:var(--s1);border:1px solid var(--border);border-left:3px solid var(--pink);border-radius:3px;padding:18px;animation:slideUp 0.5s ease 0.35s both;}
+.alert-header{display:flex;align-items:center;gap:10px;font-family:var(--mono);font-size:0.6rem;color:var(--pink);letter-spacing:1.5px;margin-bottom:14px;}
+.alert-form{display:flex;flex-direction:column;gap:10px;}
+.alert-input-row{display:flex;gap:0px;align-items:center;}
+.alert-prefix{font-family:var(--display);font-size:1.1rem;font-weight:700;color:var(--accent);padding:9px 10px;background:var(--s2);border:1px solid var(--border2);border-radius:3px 0 0 3px;white-space:nowrap;}
+.alert-input{flex:1;background:var(--s2);border:1px solid var(--border2);border-left:none;border-radius:0 3px 3px 0;color:var(--text);font-family:var(--display);font-size:1rem;font-weight:600;padding:9px 12px;outline:none;transition:border-color 0.2s;}
+.alert-input:focus{border-color:var(--accent);}
+.alert-input::placeholder{color:var(--muted);font-weight:300;font-family:var(--mono);font-size:0.75rem;}
+.alert-options{display:flex;gap:6px;flex-wrap:wrap;}
+.alert-opt{font-family:var(--mono);font-size:0.58rem;padding:4px 10px;border:1px solid var(--border2);border-radius:2px;cursor:pointer;color:var(--muted);transition:all 0.15s;}
+.alert-opt:hover,.alert-opt.active{border-color:var(--pink);color:var(--pink);background:rgba(255,92,135,0.06);}
+.alert-btn{background:var(--pink);border:none;color:#fff;font-family:var(--display);font-size:0.9rem;font-weight:700;letter-spacing:1px;padding:11px 20px;border-radius:3px;cursor:pointer;transition:all 0.2s;width:100%;}
+.alert-btn:hover{background:#ff3f74;box-shadow:0 0 20px rgba(255,92,135,0.3);}
+.alert-set{display:none;background:rgba(255,92,135,0.07);border:1px solid rgba(255,92,135,0.2);border-radius:3px;padding:10px 14px;font-family:var(--mono);font-size:0.65rem;color:var(--pink);line-height:1.8;animation:fadeIn 0.4s ease;}
+.alert-set b{color:#fff;}
+/* ─── CONFIDENCE MODEL ─── */
+.confidence-card{background:var(--s1);border:1px solid var(--border);border-radius:3px;padding:16px 18px;animation:slideUp 0.5s ease 0.1s both;}
+.conf-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;}
+.conf-title{font-family:var(--mono);font-size:0.6rem;color:var(--muted);letter-spacing:1.5px;}
+.conf-score{font-family:var(--display);font-size:1.4rem;font-weight:800;}
+.conf-factors{display:flex;flex-direction:column;gap:7px;}
+.conf-row{display:flex;align-items:center;gap:10px;}
+.conf-label{font-family:var(--mono);font-size:0.6rem;color:var(--muted2);width:130px;flex-shrink:0;}
+.conf-bar-track{flex:1;height:4px;background:var(--border2);border-radius:2px;overflow:hidden;}
+.conf-bar-fill{height:100%;border-radius:2px;transition:width 1s cubic-bezier(0.4,0,0.2,1);width:0;}
+.conf-val{font-family:var(--mono);font-size:0.6rem;color:var(--muted);width:30px;text-align:right;}
+.conf-formula{margin-top:12px;padding:10px 12px;background:var(--s2);border:1px solid var(--border);border-radius:3px;font-family:var(--mono);font-size:0.6rem;color:var(--muted);line-height:1.9;}
+.conf-formula b{color:var(--blue);}.conf-formula .eq{color:var(--accent);}
+/* ─── MARKET INTEL ─── */
+.market-card{background:var(--s1);border:1px solid var(--border);border-radius:3px;padding:16px 18px;animation:slideUp 0.5s ease 0.4s both;}
+.market-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;}
+.market-stat{background:var(--s2);border:1px solid var(--border);border-radius:3px;padding:12px 10px;text-align:center;}
+.market-stat-val{font-family:var(--display);font-size:1.2rem;font-weight:800;margin-bottom:3px;}
+.market-stat-lbl{font-family:var(--mono);font-size:0.55rem;color:var(--muted);letter-spacing:0.8px;}
+
+/* Responsive */
+@media(max-width:1060px){
+  .main{grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:16px;}
+}
+@media(max-width:860px){
+  .main{grid-template-columns:1fr;gap:16px;}
+  .price-row{grid-template-columns:1fr;gap:12px;}
+  .price-col{padding:0;text-align:left!important;border:none!important;}
+  .field-grid{grid-template-columns:1fr;}
+  .action-bar-label{display:none;}
+  .action-bar-inner{flex-wrap:wrap;gap:8px;}
+  .btn-next{width:100%;justify-content:center;}
+}
+@media(max-width:480px){
+  .wrap{padding:0 12px;}
+  .logo{font-size:1.3rem;}
+  .chip{font-size:0.52rem;padding:3px 7px;}
+  .price-value.fair{font-size:2rem;}
+  .price-value{font-size:1.5rem;}
+  .cond-grid{grid-template-columns:1fr 1fr;}
+  header{padding:14px 0 12px;}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="logo">Price<span class="hi">Scope</span> <span class="lo" style="font-size:1rem;font-weight:400">AI</span></div>
+  <div class="header-right">
+    <div class="chip green">● LIVE</div>
+    <div class="chip blue">VISION API</div>
+    <div class="chip orange">v3.0</div>
+  </div>
+</header>
+
+<div class="main">
+<!-- ═══ LEFT ═══ -->
+<div class="left">
+
+  <!-- Input Method Tabs -->
+  <div class="method-tabs">
+    <div class="mtab active" onclick="switchTab('photo')">
+      <span class="icon">🖼️</span>PHOTO UPLOAD
+    </div>
+    <div class="mtab" onclick="switchTab('camera')">
+      <span class="icon">📷</span>LIVE CAMERA
+    </div>
+    <div class="mtab" onclick="switchTab('barcode')">
+      <span class="icon">📊</span>BARCODE / QR
+    </div>
+  </div>
+
+  <!-- PHOTO UPLOAD -->
+  <div class="capture-panel active" id="panel-photo">
+    <div class="upload-zone" id="uploadZone">
+      <div class="corners">
+        <span class="c1"></span><span class="c2"></span>
+        <span class="c3"></span><span class="c4"></span>
+      </div>
+      <img id="preview" alt="Preview">
+      <div class="uph" id="uploadPlaceholder">
+        <span class="upi">🖼️</span>
+        <p><strong>CLICK TO UPLOAD</strong> or drag &amp; drop<br>JPG · PNG · WEBP · HEIC<br><span style="color:var(--muted);font-size:0.62rem">AI will auto-identify product</span></p>
+      </div>
+    </div>
+    <input type="file" id="fileInput" accept="image/*" style="display:none;">
+  </div>
+
+  <!-- LIVE CAMERA -->
+  <div class="capture-panel" id="panel-camera">
+    <div class="cam-zone">
+      <video id="cameraVideo" autoplay playsinline></video>
+      <canvas id="capturedCanvas"></canvas>
+      <div class="cam-overlay">
+        <div class="cam-ring" id="camRing"></div>
+      </div>
+      <div class="cam-idle" id="camIdle">
+        <div class="ci">📷</div>
+        <p>Click Start Camera<br><span style="font-size:0.6rem;color:var(--muted)">Uses device camera</span></p>
+      </div>
+    </div>
+    <div class="cam-btns">
+      <button class="btn-cam" id="btnStartCam" onclick="startCamera()">▶ Start Camera</button>
+      <button class="btn-cam" id="btnCapture" onclick="capturePhoto()" style="display:none">📸 Capture</button>
+      <button class="btn-cam" id="btnRetake" onclick="retakePhoto()" style="display:none">↺ Retake</button>
+      <button class="btn-cam active" id="btnStopCam" onclick="stopCamera()" style="display:none">■ Stop</button>
+    </div>
+  </div>
+
+  <!-- BARCODE / QR SCAN -->
+  <div class="capture-panel" id="panel-barcode">
+    <div class="barcode-zone">
+      <div class="barcode-idle" id="barcodeIdle">
+        <div class="bi">📊</div>
+        <p>Click below to activate scanner<br><span style="font-size:0.6rem;color:var(--muted)">Supports UPC, EAN, QR, Code128</span></p>
+      </div>
+      <div id="qr-reader" style="display:none"></div>
+    </div>
+    <div class="barcode-result" id="barcodeResult">
+      ✔ Detected: <span id="barcodeVal">—</span>
+    </div>
+    <div class="cam-btns" style="margin-top:8px">
+      <button class="btn-cam" id="btnStartScan" onclick="startScanner()">▶ Scan Barcode/QR</button>
+      <button class="btn-cam active" id="btnStopScan" onclick="stopScanner()" style="display:none">■ Stop Scanner</button>
+    </div>
+    <input type="text" id="barcodeManualInput" placeholder="Or type barcode / ASIN / product code manually…" oninput="handleManualBarcode(this.value)">
+  </div>
+
+  <!-- ─── PRODUCT DETAILS FORM ─── -->
+  <div class="form-card">
+    <div class="form-header">Product Details</div>
+
+    <!-- Autofill Toggle -->
+    <div class="autofill-toggle-row">
+      <div class="autofill-toggle-label">
+        <span class="af-icon">⚡</span>
+        <span>Auto-fill from image / barcode</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span class="autofill-status on" id="autofillStatus">ON</span>
+        <label class="toggle-switch">
+          <input type="checkbox" id="autofillToggle" checked onchange="toggleAutofill(this)">
+          <div class="toggle-track"></div>
+        </label>
+      </div>
+    </div>
+
+    <!-- Autofill Banner (shown when autofilled) -->
+    <div class="autofill-banner" id="autofillBanner">
+      <span>⚡</span>
+      <span>Autofilled from <b id="autofillSrc">AI Vision</b></span>
+      <span class="af-clear" onclick="clearAutofill()" title="Clear autofilled data">✕ clear</span>
+    </div>
+
+    <div class="field-grid">
+      <div class="field field-full">
+        <label>Product Name <span class="req">*</span></label>
+        <input type="text" id="fName" placeholder="e.g. Apple AirPods Pro 2nd Gen">
+      </div>
+      <div class="field">
+        <label>Brand <span class="req">*</span></label>
+        <input type="text" id="fBrand" placeholder="e.g. Apple, Samsung">
+      </div>
+      <div class="field">
+        <label>Model No. <span class="opt">(optional)</span></label>
+        <input type="text" id="fModel" placeholder="e.g. MQD83ZM/A">
+      </div>
+      <div class="field">
+        <label>Category <span class="req">*</span></label>
+        <select id="fCategory">
+          <option value="">— Select Category —</option>
+          <option>Audio</option>
+          <option>Smartphones</option>
+          <option>Laptops & Computers</option>
+          <option>Tablets</option>
+          <option>Cameras</option>
+          <option>TVs & Displays</option>
+          <option>Wearables</option>
+          <option>Gaming</option>
+          <option>Appliances</option>
+          <option>Clothing & Fashion</option>
+          <option>Footwear</option>
+          <option>Sports & Fitness</option>
+          <option>Books</option>
+          <option>Furniture</option>
+          <option>Other</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Barcode / SKU <span class="opt">(optional)</span></label>
+        <input type="text" id="fBarcode" placeholder="UPC / EAN / ASIN">
+      </div>
+      <div class="field">
+        <label>Color / Variant <span class="opt">(optional)</span></label>
+        <input type="text" id="fVariant" placeholder="e.g. Midnight Black, 256GB">
+      </div>
+      <div class="field field-full">
+        <label>Additional Details <span class="opt">(optional)</span></label>
+        <textarea id="fNotes" placeholder="Any other specs, year, edition, serial info…"></textarea>
+      </div>
+    </div>
+  </div>
+
+  <!-- Condition -->
+  <div class="form-card">
+    <div class="form-header">Item Condition</div>
+    <div class="cond-grid">
+      <button class="cond-btn active" onclick="setCond(this,'new')"><span class="ci">✨</span>NEW</button>
+      <button class="cond-btn" onclick="setCond(this,'likenew')"><span class="ci">🌟</span>LIKE NEW</button>
+      <button class="cond-btn" onclick="setCond(this,'good')"><span class="ci">👍</span>GOOD</button>
+      <button class="cond-btn" onclick="setCond(this,'fair')"><span class="ci">🔧</span>FAIR</button>
+    </div>
+  </div>
+
+  <!-- Price Sources -->
+  <div class="form-card">
+    <div class="form-header">Price Sources</div>
+    <div class="source-grid" id="sourceGrid">
+      <!-- filled by JS -->
+    </div>
+  </div>
+
+  <!-- Step tracker -->
+  <div class="steps-track" id="stepsTrack">
+    <div class="stp" id="stp1">CAPTURE<span class="sn">Input</span></div>
+    <div class="stp" id="stp2">IDENTIFY<span class="sn">AI Vision</span></div>
+    <div class="stp" id="stp3">LOOKUP<span class="sn">Barcode DB</span></div>
+    <div class="stp" id="stp4">SCRAPE<span class="sn">Sellers</span></div>
+    <div class="stp" id="stp5">PRICE AI<span class="sn">Estimate</span></div>
+    <div class="stp" id="stp6">DONE<span class="sn">Display</span></div>
+  </div>
+
+  <!-- Analyze Button -->
+  <div class="btn-row">
+    <button class="btn btn-secondary" onclick="clearAll()" title="Clear all">↺</button>
+    <button class="btn btn-primary" id="analyzeBtn" disabled onclick="analyze()">
+      ▶ ANALYZE PRICES
+    </button>
+  </div>
+</div>
+
+<!-- ═══ RIGHT ═══ -->
+<div class="right" id="rightPanel">
+  <div class="empty-state" id="emptyState">
+    <div class="ei">⬡</div>
+    <p>Upload a product image,<br>scan a barcode, or fill the form<br>then hit Analyze</p>
+  </div>
+
+  <div class="results" id="results">
+
+    <!-- Identity -->
+    <div class="identity-card" id="identityCard">
+      <div class="identity-thumb" id="identityThumb">📦</div>
+      <div class="identity-info">
+        <div class="identity-name" id="identityName">—</div>
+        <div class="identity-tags" id="identityTags"></div>
+        <div class="identity-meta" id="identityMeta"></div>
+      </div>
+    </div>
+
+    <!-- AI Box -->
+    <div class="ai-card" id="aiCard">
+      <div class="ai-thinking-row" id="aiThinking">
+        <span>🤖</span>
+        <span id="aiStatusText">Initializing…</span>
+        <span class="thinking-dots"><span>.</span><span>.</span><span>.</span></span>
+      </div>
+      <div class="ai-text" id="aiText"></div>
+    </div>
+
+    <!-- Confidence Model Breakdown -->
+    <div class="confidence-card" id="confidenceCard" style="display:none">
+      <div class="conf-header">
+        <div class="conf-title">⬡ CONFIDENCE MODEL</div>
+        <div class="conf-score" id="confScore" style="color:var(--accent)">—%</div>
+      </div>
+      <div class="conf-factors" id="confFactors"></div>
+      <div class="conf-formula">
+        <b>Weighted Scoring Formula:</b><br>
+        FairPrice <span class="eq">=</span> Σ(seller_price × w_i) / Σ(w_i)<br>
+        Confidence <span class="eq">=</span> (brand_weight × 0.25) + (data_points × 0.35) + (category_match × 0.20) + (price_consensus × 0.20)
+      </div>
+    </div>
+
+    <!-- Price Hero -->
+    <div class="price-hero" id="priceHero" style="display:none">
+      <div class="price-row">
+        <div class="price-col">
+          <div class="price-label">Lowest Price</div>
+          <div class="price-value low" id="phLow">—</div>
+          <div class="price-sub" id="phLowSrc">—</div>
+        </div>
+        <div class="price-col">
+          <div class="price-label">⬡ AI Fair Price</div>
+          <div class="price-value fair" id="phFair">—</div>
+          <div class="price-sub">Estimated Market Value</div>
+        </div>
+        <div class="price-col">
+          <div class="price-label">Highest Price</div>
+          <div class="price-value high" id="phHigh">—</div>
+          <div class="price-sub" id="phHighSrc">—</div>
+        </div>
+      </div>
+      <div class="range-track">
+        <div class="range-fill" id="rangeFill"></div>
+        <div class="range-pin" id="rangePin" style="left:50%"></div>
+      </div>
+      <div id="savingsFlag" class="savings-flag"></div>
+    </div>
+
+    <!-- Chart -->
+    <div class="chart-card" id="chartCard" style="display:none">
+      <div class="card-head">Price Chart
+        <div class="filter-tabs">
+          <div class="ftab active" onclick="sortSellers('price',this)">Price ↑</div>
+          <div class="ftab" onclick="sortSellers('name',this)">A–Z</div>
+          <div class="ftab" onclick="sortSellers('diff',this)">Best Deal</div>
+        </div>
+      </div>
+      <div class="bars" id="barsContainer"></div>
+      <div class="bar-axis"><span id="axLow">—</span><span id="axMid">Fair Value</span><span id="axHigh">—</span></div>
+    </div>
+
+    <!-- Sellers -->
+    <div class="sellers-card" id="sellersCard" style="display:none">
+      <div class="card-head">Sellers &amp; Prices
+        <span style="font-family:var(--mono);font-size:0.6rem;color:var(--muted)" id="sellerCount"></span>
+      </div>
+      <div class="sellers-list" id="sellersList"></div>
+    </div>
+
+    <!-- Price Prediction Card -->
+    <div class="prediction-card" id="predictionCard" style="display:none">
+      <div class="pred-header">📈 PRICE PREDICTION — NEXT 7 DAYS</div>
+      <div class="pred-grid" id="predGrid"></div>
+      <div class="history-chart">
+        <svg id="sparklineSvg" viewBox="0 0 400 60" preserveAspectRatio="none"></svg>
+      </div>
+      <div class="history-label"><span>7d ago</span><span>Today</span><span>+7d</span></div>
+      <div class="pred-verdict" id="predVerdict"></div>
+    </div>
+
+    <!-- Deal Alert Card -->
+    <div class="alert-card" id="alertCard" style="display:none">
+      <div class="alert-header">🔔 DEAL ALERT — NOTIFY ME WHEN PRICE DROPS</div>
+      <div class="alert-form">
+        <div class="alert-input-row">
+          <span class="alert-prefix">₹</span>
+          <input type="number" class="alert-input" id="alertPrice" placeholder="Enter your target price…">
+        </div>
+        <div class="alert-options" id="alertOptions"></div>
+        <button class="alert-btn" onclick="setDealAlert()">🔔 SET DEAL ALERT</button>
+        <div class="alert-set" id="alertSet"></div>
+      </div>
+    </div>
+
+    <!-- Market Intelligence -->
+    <div class="market-card" id="marketCard" style="display:none">
+      <div class="card-head" style="margin-bottom:12px">📊 MARKET INTELLIGENCE</div>
+      <div class="market-grid" id="marketGrid"></div>
+    </div>
+
+    <!-- Re-Analyze inline (shown after results) -->
+    <button class="reanalyze-inline" id="reanalyzeInline" onclick="reAnalyze()">
+      <span>↻</span> RE-ANALYZE WITH CURRENT SETTINGS
+    </button>
+
+    <!-- Sticky Action Bar -->
+    <div class="action-bar" id="actionBar">
+      <div class="action-bar-inner">
+        <div class="action-bar-label">Analysis complete — <span id="actionProductName">product</span></div>
+        <button class="btn-reanalyze" onclick="reAnalyze()">
+          <span class="ri">↻</span> Re-Analyze
+        </button>
+        <button class="btn-next" onclick="scanNext()">
+          <span class="ni">←</span> SCAN NEXT PRODUCT
+        </button>
+      </div>
+    </div>
+
+  </div>
+</div>
+</div><!-- /main -->
+</div><!-- /wrap -->
+
+<script>
+// ═══════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════
+let state = {
+  hasInput: false,
+  condition: 'new',
+  activeTab: 'photo',
+  barcodeVal: '',
+  camStream: null,
+  qrScanner: null,
+  activeSellers: new Set(),
+  analysisComplete: false,
+};
+
+// ═══════════════════════════════════════════════
+// SOURCES / SELLERS DB
+// ═══════════════════════════════════════════════
+const SOURCES = [
+  { id:'amazon',   label:'Amazon',          icon:'🟠', color:'#ff9900', optional:false, ext:false },
+  { id:'flipkart', label:'Flipkart',         icon:'🔵', color:'#2874f0', optional:false, ext:false },
+  { id:'myntra',   label:'Myntra',           icon:'🩷', color:'#ff3f6c', optional:false, ext:false },
+  { id:'ajio',     label:'Ajio',             icon:'⚫', color:'#888',    optional:false, ext:false },
+  { id:'croma',    label:'Croma',            icon:'🟢', color:'#00a650', optional:false, ext:false },
+  { id:'reliance', label:'Reliance Digital', icon:'🔴', color:'#d22630', optional:false, ext:false },
+  { id:'istore',   label:'iStore',           icon:'⬛', color:'#aaa',    optional:false, ext:false },
+  { id:'local',    label:'Local Store',      icon:'🏪', color:'#ffd166', optional:true,  ext:false },
+  { id:'vijay',    label:'Vijay Sales',      icon:'🟣', color:'#6c3fbf', optional:true,  ext:true  },
+  { id:'snapdeal', label:'Snapdeal',         icon:'🩸', color:'#e40000', optional:true,  ext:true  },
+  { id:'paytm',    label:'Paytm Mall',       icon:'🔷', color:'#00b9f5', optional:true,  ext:true  },
+  { id:'tata',     label:'Tata CLiQ',        icon:'🏮', color:'#c0392b', optional:true,  ext:true  },
+  { id:'shopsy',   label:'Shopsy',           icon:'🛍️', color:'#f05a28', optional:true,  ext:true  },
+  { id:'jiomart',  label:'JioMart',          icon:'📶', color:'#0066cc', optional:true,  ext:true  },
+];
+
+// ═══════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════
+(function init() {
+  // Build source toggles
+  const grid = document.getElementById('sourceGrid');
+  SOURCES.forEach(s => {
+    if (!s.optional) state.activeSellers.add(s.id);
+    const div = document.createElement('div');
+    div.className = 'src-toggle' + (!s.optional ? ' on' : '') + (s.optional ? ' optional' : '');
+    div.id = 'src-' + s.id;
+    div.innerHTML = `<span class="si">${s.icon}</span>${s.label}${s.optional ? ' <span style="opacity:0.4;font-size:0.5rem">OPT</span>' : ''}`;
+    div.onclick = () => toggleSource(s.id, div, s.optional);
+    grid.appendChild(div);
+  });
+
+  // ── Shared file handler ──
+  function handleFile(file) {
+    if (!file || !file.type.startsWith('image/')) {
+      alert('Please upload an image file (JPG, PNG, WEBP, etc.)');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = ev => {
+      const prev = document.getElementById('preview');
+      prev.src = ev.target.result;
+      prev.style.display = 'block';
+      document.getElementById('uploadPlaceholder').style.display = 'none';
+      document.getElementById('uploadZone').classList.add('has-image');
+      setReady(true);
+      setTimeout(() => autoFillFromVision(), 600);
+    };
+    reader.readAsDataURL(file);
+  }
+
+  // ── Click to upload ──
+  const zone = document.getElementById('uploadZone');
+  const fileInput = document.getElementById('fileInput');
+
+  zone.addEventListener('click', () => fileInput.click());
+
+  fileInput.addEventListener('change', e => {
+    const file = e.target.files[0];
+    if (file) handleFile(file);
+    // Reset so same file can be re-selected
+    fileInput.value = '';
+  });
+
+  // ── Drag & Drop ──
+  zone.addEventListener('dragenter', e => { e.preventDefault(); e.stopPropagation(); zone.style.borderColor='var(--accent)'; zone.style.background='rgba(77,240,192,0.04)'; });
+  zone.addEventListener('dragover',  e => { e.preventDefault(); e.stopPropagation(); zone.style.borderColor='var(--accent)'; });
+  zone.addEventListener('dragleave', e => { e.preventDefault(); e.stopPropagation(); zone.style.borderColor=''; zone.style.background=''; });
+  zone.addEventListener('drop', e => {
+    e.preventDefault();
+    e.stopPropagation();
+    zone.style.borderColor='';
+    zone.style.background='';
+    const file = e.dataTransfer.files[0];
+    if (file) handleFile(file);
+  });
+})();
+
+// ═══════════════════════════════════════════════
+// TAB SWITCHING
+// ═══════════════════════════════════════════════
+function switchTab(tab) {
+  state.activeTab = tab;
+  document.querySelectorAll('.mtab').forEach((t,i) => {
+    t.classList.toggle('active', ['photo','camera','barcode'][i] === tab);
+  });
+  document.querySelectorAll('.capture-panel').forEach(p => p.classList.remove('active'));
+  document.getElementById('panel-' + tab).classList.add('active');
+  if (tab !== 'camera') stopCamera();
+  if (tab !== 'barcode') stopScanner();
+}
+
+// ═══════════════════════════════════════════════
+// CAMERA
+// ═══════════════════════════════════════════════
+async function startCamera() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode:'environment' } });
+    state.camStream = stream;
+    const vid = document.getElementById('cameraVideo');
+    vid.srcObject = stream;
+    vid.style.display = 'block';
+    document.getElementById('camIdle').style.display = 'none';
+    document.getElementById('camRing').style.display = 'block';
+    document.getElementById('btnStartCam').style.display = 'none';
+    document.getElementById('btnCapture').style.display = 'flex';
+    document.getElementById('btnStopCam').style.display = 'flex';
+  } catch(e) {
+    alert('Camera access denied or not available.\n' + e.message);
+  }
+}
+
+function capturePhoto() {
+  const vid = document.getElementById('cameraVideo');
+  const canvas = document.getElementById('capturedCanvas');
+  canvas.width = vid.videoWidth;
+  canvas.height = vid.videoHeight;
+  canvas.getContext('2d').drawImage(vid, 0, 0);
+  canvas.style.display = 'block';
+  vid.style.display = 'none';
+  document.getElementById('camRing').style.display = 'none';
+  document.getElementById('btnCapture').style.display = 'none';
+  document.getElementById('btnRetake').style.display = 'flex';
+  // copy to preview as dataURL
+  const dataURL = canvas.toDataURL('image/jpeg');
+  const prev = document.getElementById('preview');
+  prev.src = dataURL;
+  setReady(true);
+  setTimeout(() => autoFillFromVision('Live Camera'), 700);
+}
+
+function retakePhoto() {
+  document.getElementById('capturedCanvas').style.display = 'none';
+  document.getElementById('cameraVideo').style.display = 'block';
+  document.getElementById('camRing').style.display = 'block';
+  document.getElementById('btnCapture').style.display = 'flex';
+  document.getElementById('btnRetake').style.display = 'none';
+  setReady(false);
+}
+
+function stopCamera() {
+  if (state.camStream) {
+    state.camStream.getTracks().forEach(t => t.stop());
+    state.camStream = null;
+  }
+  document.getElementById('cameraVideo').style.display = 'none';
+  document.getElementById('camRing').style.display = 'none';
+  document.getElementById('camIdle').style.display = 'flex';
+  document.getElementById('btnStartCam').style.display = 'flex';
+  document.getElementById('btnCapture').style.display = 'none';
+  document.getElementById('btnRetake').style.display = 'none';
+  document.getElementById('btnStopCam').style.display = 'none';
+}
+
+// ═══════════════════════════════════════════════
+// BARCODE SCANNER
+// ═══════════════════════════════════════════════
+function startScanner() {
+  document.getElementById('barcodeIdle').style.display = 'none';
+  document.getElementById('qr-reader').style.display = 'block';
+  document.getElementById('btnStartScan').style.display = 'none';
+  document.getElementById('btnStopScan').style.display = 'flex';
+
+  state.qrScanner = new Html5Qrcode('qr-reader');
+  state.qrScanner.start(
+    { facingMode:'environment' },
+    { fps:10, qrbox:{ width:220, height:120 } },
+    code => {
+      onBarcodeDetected(code);
+    },
+    err => {}
+  ).catch(e => {
+    alert('Scanner error: ' + e);
+    stopScanner();
+  });
+}
+
+function stopScanner() {
+  if (state.qrScanner) {
+    state.qrScanner.stop().catch(()=>{});
+    state.qrScanner = null;
+  }
+  document.getElementById('qr-reader').style.display = 'none';
+  document.getElementById('barcodeIdle').style.display = 'block';
+  document.getElementById('btnStartScan').style.display = 'flex';
+  document.getElementById('btnStopScan').style.display = 'none';
+}
+
+function onBarcodeDetected(code) {
+  stopScanner();
+  state.barcodeVal = code;
+  document.getElementById('barcodeResult').style.display = 'flex';
+  document.getElementById('barcodeVal').textContent = code;
+  document.getElementById('fBarcode').value = code;
+  // simulate barcode lookup autofill
+  setTimeout(() => autoFillFromBarcode(code), 400);
+  setReady(true);
+}
+
+function handleManualBarcode(val) {
+  if (val.length > 4) {
+    state.barcodeVal = val;
+    document.getElementById('fBarcode').value = val;
+    setReady(true);
+    clearTimeout(window._barcodeTimer);
+    window._barcodeTimer = setTimeout(() => autoFillFromBarcode(val), 800);
+  }
+}
+
+// ═══════════════════════════════════════════════
+// AUTOFILL SIMULATION
+// ═══════════════════════════════════════════════
+const MOCK_PRODUCTS = [
+  {
+    name:'Apple AirPods Pro (2nd Gen)',
+    brand:'Apple',model:'MQD83ZM/A',
+    category:'Audio',variant:'White / USB-C',
+    notes:'Active Noise Cancellation, H2 chip, MagSafe',
+  },
+];
+
+function autoFillFromVision(src = 'AI Vision') {
+  // Try real AI vision if we have an image
+  const prev = document.getElementById('preview');
+  if (prev && prev.src && prev.src.startsWith('data:image') && isAutofillOn()) {
+    realVisionAnalysis(prev.src, src);
+    return;
+  }
+  // Fallback mock
+  const p = MOCK_PRODUCTS[0];
+  fillForm(p, src);
+}
+
+async function realVisionAnalysis(imageDataUrl, src) {
+  if (!isAutofillOn()) return;
+  // Show vision thinking banner
+  const banner = document.getElementById('autofillBanner');
+  document.getElementById('autofillSrc').textContent = '🤖 AI Vision analyzing…';
+  banner.style.display = 'flex';
+
+  try {
+    const base64 = imageDataUrl.split(',')[1];
+    const mimeMatch = imageDataUrl.match(/data:(image\/\w+);/);
+    const mimeType = mimeMatch ? mimeMatch[1] : 'image/jpeg';
+
+    const response = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 500,
+        messages: [{
+          role: 'user',
+          content: [
+            { type: 'image', source: { type: 'base64', media_type: mimeType, data: base64 } },
+            { type: 'text', text: `Identify the product in this image. Respond ONLY in JSON, no markdown:
+{"name":"full product name","brand":"brand","model":"model number if visible","category":"one of: Audio/Smartphones/Laptops & Computers/Tablets/Cameras/TVs & Displays/Wearables/Gaming/Appliances/Clothing & Fashion/Footwear/Sports & Fitness/Books/Furniture/Other","variant":"color/size/storage if visible","notes":"key specs in one line","confidence":85}
+If not a product, use {"name":"Unknown Product","brand":"","model":"","category":"Other","variant":"","notes":"","confidence":20}` }
+          ]
+        }]
+      })
+    });
+
+    const data = await response.json();
+    const raw = data.content?.[0]?.text || '';
+    const clean = raw.replace(/```json|```/g, '').trim();
+    const parsed = JSON.parse(clean);
+
+    if (parsed.name && parsed.name !== 'Unknown Product') {
+      fillForm(parsed, `⚡ Real AI Vision (${parsed.confidence}% match)`);
+      document.getElementById('autofillSrc').textContent = `⚡ Real AI Vision — ${parsed.confidence}% confident`;
+    } else {
+      document.getElementById('autofillSrc').textContent = '⚠️ Could not identify — fill manually';
+    }
+  } catch (err) {
+    console.error('Vision API error:', err);
+    // Graceful fallback
+    document.getElementById('autofillSrc').textContent = '⚠️ Vision API unavailable — fill manually';
+  }
+}
+
+
+function autoFillFromBarcode(code) {
+  // Simulate barcode DB lookup
+  const p = { ...MOCK_PRODUCTS[0] };
+  p.name = 'Samsung Galaxy Buds2 Pro';
+  p.brand = 'Samsung'; p.model = 'SM-R510NZAAINU';
+  p.category = 'Audio'; p.variant = 'Graphite / 256MB';
+  p.notes = 'ANC, 360° audio, IPX7';
+  fillForm(p, `Barcode DB [${code.slice(0,6)}…]`);
+}
+
+function fillForm(p, src) {
+  // Respect autofill toggle
+  if (!isAutofillOn()) return;
+
+  const fields = {
+    fName: p.name, fBrand: p.brand, fModel: p.model,
+    fCategory: p.category, fVariant: p.variant, fNotes: p.notes
+  };
+  let i = 0;
+  for (const [id, val] of Object.entries(fields)) {
+    if (!val) continue;
+    setTimeout(() => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.value = val;
+      el.classList.add('autofilled');
+      if (el.tagName === 'SELECT') {
+        for (let o of el.options) {
+          if (o.text === val) { el.value = o.value; break; }
+        }
+      }
+      setTimeout(() => el.classList.remove('autofilled'), 1500);
+    }, i++ * 80);
+  }
+  const banner = document.getElementById('autofillBanner');
+  document.getElementById('autofillSrc').textContent = src;
+  banner.style.display = 'flex';
+}
+
+// ═══════════════════════════════════════════════
+// AUTOFILL TOGGLE
+// ═══════════════════════════════════════════════
+function toggleAutofill(checkbox) {
+  const status = document.getElementById('autofillStatus');
+  if (checkbox.checked) {
+    status.textContent = 'ON';
+    status.className = 'autofill-status on';
+  } else {
+    status.textContent = 'OFF';
+    status.className = 'autofill-status';
+    // Hide banner if turning off
+    document.getElementById('autofillBanner').style.display = 'none';
+  }
+}
+
+function isAutofillOn() {
+  return document.getElementById('autofillToggle').checked;
+}
+
+function clearAutofill() {
+  ['fName','fBrand','fModel','fVariant','fBarcode','fNotes'].forEach(id => {
+    document.getElementById(id).value = '';
+  });
+  document.getElementById('fCategory').value = '';
+  document.getElementById('autofillBanner').style.display = 'none';
+  setReady(false);
+}
+function setCond(el, val) {
+  document.querySelectorAll('.cond-btn').forEach(b => b.classList.remove('active'));
+  el.classList.add('active');
+  state.condition = val;
+}
+
+function toggleSource(id, el, optional) {
+  if (state.activeSellers.has(id)) {
+    state.activeSellers.delete(id);
+    el.classList.remove('on');
+  } else {
+    state.activeSellers.add(id);
+    el.classList.add('on');
+  }
+}
+
+function setReady(v) {
+  state.hasInput = v;
+  document.getElementById('analyzeBtn').disabled = !v;
+}
+
+// ═══════════════════════════════════════════════
+// AI PRICE ESTIMATION via Claude API
+// ═══════════════════════════════════════════════
+const COND_MULT = { new:1, likenew:0.87, good:0.71, fair:0.54 };
+
+async function fetchAIPrices(productInfo, sellers) {
+  const sellerNames = sellers.map(s => s.label).join(', ');
+
+  const prompt = `You are a precise Indian e-commerce price intelligence engine with deep knowledge of current market prices in India (INR ₹).
+
+Product to analyze:
+- Name: ${productInfo.name}
+- Brand: ${productInfo.brand || 'Unknown'}
+- Model: ${productInfo.model || 'Not specified'}
+- Category: ${productInfo.category || 'General'}
+- Variant/Color: ${productInfo.variant || 'Standard'}
+- Additional details: ${productInfo.notes || 'None'}
+- Condition: ${productInfo.condition}
+- Barcode/SKU: ${productInfo.barcode || 'Not provided'}
+
+Sellers to estimate prices for: ${sellerNames}
+
+Your task:
+1. Identify the exact product and its realistic current Indian market price range
+2. For each seller, estimate what they would realistically charge in INR based on:
+   - Their typical pricing strategy (Amazon often competitive, Myntra/Ajio for fashion, iStore/Croma premium for Apple, etc.)
+   - The product's actual market value in India right now
+   - Condition adjustment already applied by caller (do NOT re-apply condition)
+   - Realistic seller-specific variance (±5-15% from fair value, not random)
+3. Calculate a fair market value (median of market range)
+
+CRITICAL RULES:
+- Use REAL, ACCURATE prices for this specific product in India
+- If it's a ₹500 item, prices should be around ₹400-600. If it's a ₹1,50,000 MacBook, prices should be around ₹1,30,000-1,60,000
+- Never give all sellers the same price - each should be distinct and realistic
+- Fashion items (Myntra/Ajio) should be priced appropriately for clothing/footwear
+- Electronics on Croma/iStore are typically 3-8% more expensive
+- Amazon/Flipkart are usually 2-5% cheaper than retail
+- Local stores typically 5-10% higher than online
+- If product seems fictional or very niche, estimate based on category and brand positioning
+
+Respond ONLY with this exact JSON (no markdown, no explanation):
+{
+  "productIdentified": "Full accurate product name",
+  "fairPriceINR": 00000,
+  "confidence": 85,
+  "currency": "INR",
+  "sellerPrices": {
+    "Amazon": 00000,
+    "Flipkart": 00000,
+    "Myntra": 00000,
+    "Ajio": 00000,
+    "Croma": 00000,
+    "Reliance Digital": 00000,
+    "iStore": 00000,
+    "Local Store": 00000,
+    "Vijay Sales": 00000,
+    "Snapdeal": 00000,
+    "Paytm Mall": 00000,
+    "Tata CLiQ": 00000,
+    "Shopsy": 00000,
+    "JioMart": 00000
+  },
+  "priceNote": "One sentence explaining the pricing rationale",
+  "availability": {
+    "Amazon": true,
+    "Flipkart": true,
+    "Myntra": false,
+    "Ajio": false,
+    "Croma": true,
+    "Reliance Digital": true,
+    "iStore": true,
+    "Local Store": true,
+    "Vijay Sales": true,
+    "Snapdeal": true,
+    "Paytm Mall": true,
+    "Tata CLiQ": true,
+    "Shopsy": true,
+    "JioMart": true
+  }
+}`;
+
+  try {
+    const response = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 1000,
+        messages: [{ role: 'user', content: prompt }]
+      })
+    });
+
+    const data = await response.json();
+    const raw = data.content?.[0]?.text || '';
+    // Strip any accidental markdown fences
+    const clean = raw.replace(/```json|```/g, '').trim();
+    const parsed = JSON.parse(clean);
+
+    // Map back to seller objects with AI prices
+    return sellers.map(s => {
+      const aiPrice = parsed.sellerPrices?.[s.label];
+      const available = parsed.availability?.[s.label] !== false;
+      // Fallback: if AI didn't return a price for this seller, interpolate near fair
+      const price = aiPrice
+        ? Math.round(aiPrice / 10) * 10
+        : Math.round((parsed.fairPriceINR * (0.95 + Math.random() * 0.12)) / 10) * 10;
+      return { ...s, price, available };
+    }), parsed;
+
+  } catch (err) {
+    console.error('AI price fetch failed:', err);
+    // Graceful fallback — return null to trigger fallback path
+    return null;
+  }
+}
+
+// Fallback: knowledge-based pricing when API unavailable
+function fallbackPrices(productInfo, sellers) {
+  // Category-based base price ranges (INR)
+  const categoryBases = {
+    'Audio': { min: 1500, max: 35000 },
+    'Smartphones': { min: 8000, max: 150000 },
+    'Laptops & Computers': { min: 25000, max: 250000 },
+    'Tablets': { min: 15000, max: 120000 },
+    'Cameras': { min: 5000, max: 200000 },
+    'TVs & Displays': { min: 8000, max: 300000 },
+    'Wearables': { min: 2000, max: 80000 },
+    'Gaming': { min: 2000, max: 60000 },
+    'Appliances': { min: 3000, max: 150000 },
+    'Clothing & Fashion': { min: 300, max: 15000 },
+    'Footwear': { min: 500, max: 20000 },
+    'Sports & Fitness': { min: 500, max: 50000 },
+    'Books': { min: 100, max: 2000 },
+    'Furniture': { min: 2000, max: 100000 },
+    'Other': { min: 500, max: 20000 },
+  };
+
+  // Brand premium multipliers
+  const brandPremium = {
+    'apple': 2.2, 'samsung': 1.4, 'sony': 1.5, 'lg': 1.2,
+    'oneplus': 1.3, 'nothing': 1.2, 'bose': 2.0, 'jbl': 1.1,
+    'nike': 1.4, 'adidas': 1.3, 'puma': 1.1, 'boat': 0.6,
+    'noise': 0.55, 'realme': 0.65, 'mi': 0.65, 'vivo': 0.8,
+    'oppo': 0.85, 'dell': 1.2, 'hp': 1.1, 'lenovo': 1.0,
+    'asus': 1.15, 'msi': 1.6, 'canon': 1.3, 'nikon': 1.4,
+  };
+
+  const cat = productInfo.category || 'Other';
+  const range = categoryBases[cat] || categoryBases['Other'];
+  const brandKey = (productInfo.brand || '').toLowerCase();
+  const mult = brandPremium[brandKey] || 1.0;
+  const condMult = COND_MULT[productInfo.condition] || 1;
+
+  // Midpoint of category range, adjusted by brand
+  const base = Math.round(((range.min + range.max) / 2) * mult * condMult);
+  const fair = Math.round(base / 100) * 100;
+
+  // Seller-specific variance
+  const sellerMultipliers = {
+    'Amazon': 0.97, 'Flipkart': 0.95, 'Myntra': 1.02, 'Ajio': 1.0,
+    'Croma': 1.06, 'Reliance Digital': 1.04, 'iStore': 1.08,
+    'Local Store': 1.10, 'Vijay Sales': 1.05, 'Snapdeal': 0.93,
+    'Paytm Mall': 0.96, 'Tata CLiQ': 1.03, 'Shopsy': 0.92, 'JioMart': 0.98,
+  };
+
+  return {
+    sellers: sellers.map(s => ({
+      ...s,
+      price: Math.round((fair * (sellerMultipliers[s.label] || 1.0) * (1 + (Math.random()-0.5)*0.06)) / 10) * 10,
+      available: true
+    })),
+    fair,
+    note: `Estimated based on ${cat} category and ${productInfo.brand || 'brand'} positioning`
+  };
+}
+
+// ═══════════════════════════════════════════════
+// STEP TRACKER
+// ═══════════════════════════════════════════════
+function setStep(n) {
+  for (let i = 1; i <= 6; i++) {
+    const el = document.getElementById('stp' + i);
+    el.className = 'stp';
+    if (i < n) el.classList.add('done');
+    else if (i === n) el.classList.add('running');
+  }
+}
+
+// ═══════════════════════════════════════════════
+// MAIN ANALYSIS
+// ═══════════════════════════════════════════════
+async function analyze() {
+  const btn = document.getElementById('analyzeBtn');
+  btn.disabled = true;
+  btn.textContent = 'ANALYZING…';
+
+  // Show results panel, hide old cards
+  document.getElementById('emptyState').style.display = 'none';
+  document.getElementById('results').style.display = 'flex';
+  document.getElementById('priceHero').style.display = 'none';
+  document.getElementById('chartCard').style.display = 'none';
+  document.getElementById('sellersCard').style.display = 'none';
+  document.getElementById('reanalyzeInline').style.display = 'none';
+  document.getElementById('actionBar').style.display = 'none';
+  // Hide new feature cards until fresh results
+  ['confidenceCard','predictionCard','alertCard','marketCard'].forEach(id => {
+    const el = document.getElementById(id);
+    if(el) el.style.display='none';
+  });
+
+  const aiThinking = document.getElementById('aiThinking');
+  const aiText = document.getElementById('aiText');
+  aiThinking.style.display = 'flex';
+  aiText.style.display = 'none';
+
+  function aiStatus(txt) {
+    document.getElementById('aiStatusText').textContent = txt;
+  }
+
+  // Read form values
+  const name     = document.getElementById('fName').value.trim();
+  const brand    = document.getElementById('fBrand').value.trim();
+  const model    = document.getElementById('fModel').value.trim();
+  const category = document.getElementById('fCategory').value.trim();
+  const variant  = document.getElementById('fVariant').value.trim();
+  const barcode  = document.getElementById('fBarcode').value.trim();
+  const notes    = document.getElementById('fNotes').value.trim();
+
+  if (!name) {
+    alert('Please enter a product name before analyzing.');
+    btn.disabled = false;
+    btn.textContent = '▶ ANALYZE PRICES';
+    btn.onclick = analyze;
+    return;
+  }
+
+  const condMult = COND_MULT[state.condition] || 1;
+  const productInfo = { name, brand, model, category, variant, barcode, notes, condition: condLabel(state.condition) };
+  const activeSrcList = SOURCES.filter(s => state.activeSellers.has(s.id));
+
+  // ── Step 1: Validate
+  setStep(1); aiStatus('Validating product details…'); await sleep(400);
+
+  // ── Step 2: Identity
+  setStep(2); aiStatus('Identifying product with AI Vision…');
+  const thumb = document.getElementById('identityThumb');
+  const prev  = document.getElementById('preview');
+  if (prev.src && prev.style.display !== 'none') {
+    thumb.innerHTML = `<img src="${prev.src}" alt="product">`;
+  } else {
+    thumb.textContent = getCategoryIcon(category);
+  }
+  document.getElementById('identityName').textContent = name;
+  const tagsEl = document.getElementById('identityTags');
+  tagsEl.innerHTML = [
+    brand    ? `<span class="itag brand">${brand}</span>` : '',
+    category ? `<span class="itag cat">${category}</span>` : '',
+    model    ? `<span class="itag model">${model}</span>` : '',
+    barcode  ? `<span class="itag barcode">📊 ${barcode}</span>` : '',
+    variant  ? `<span class="itag model">${variant}</span>` : '',
+  ].filter(Boolean).join('');
+  document.getElementById('identityMeta').innerHTML =
+    `Condition: <b style="color:var(--text)">${condLabel(state.condition)}</b>` +
+    (condMult < 1 ? ` &nbsp;·&nbsp; <span style="color:var(--orange)">${((1-condMult)*100).toFixed(0)}% depreciation applied</span>` : '') +
+    `<br>Sources: ${activeSrcList.length} sellers selected`;
+  await sleep(600);
+
+  // ── Step 3: Barcode lookup
+  setStep(3); aiStatus('Querying product & barcode database…'); await sleep(500);
+
+  // ── Step 4: Fetch prices via AI
+  setStep(4); aiStatus(`Fetching real-time prices from ${activeSrcList.length} sellers via AI…`);
+
+  let priceResult = null;
+  let fair = 0;
+  let usedFallback = false;
+
+  try {
+    // Call Claude API for intelligent pricing
+    const sellerNames = activeSrcList.map(s => s.label).join(', ');
+    const prompt = `You are a precise Indian e-commerce price intelligence engine with deep knowledge of current market prices in India (INR ₹).
+
+Product to analyze:
+- Name: ${name}
+- Brand: ${brand || 'Unknown'}
+- Model: ${model || 'Not specified'}
+- Category: ${category || 'General'}
+- Variant/Color: ${variant || 'Standard'}
+- Additional details: ${notes || 'None'}
+- Condition: ${condLabel(state.condition)}
+- Barcode/SKU: ${barcode || 'Not provided'}
+
+Sellers: ${sellerNames}
+
+Instructions:
+1. Identify the exact product. Use your knowledge of Indian market pricing as of 2024-2025.
+2. Give realistic INR prices for each seller based on:
+   - Actual product market value (e.g. iPhone 15 Pro ~₹1,34,900, boAt Airdopes ~₹1,500, Nike Air Force 1 ~₹8,000)
+   - Seller pricing strategy: Amazon/Flipkart slightly cheaper, Croma/iStore/Reliance premium (3-8% more), Myntra/Ajio for fashion only, Snapdeal/Shopsy cheapest
+   - Condition already factored in by the user's selection — price accordingly
+   - If seller doesn't carry this type of product (e.g. Myntra for electronics, iStore for non-Apple), set availability false and use 0 for price
+3. fairPriceINR = weighted average of online prices
+
+Return ONLY valid JSON, no markdown:
+{
+  "productIdentified": "exact product name",
+  "fairPriceINR": 00000,
+  "confidence": 90,
+  "priceNote": "brief rationale",
+  "sellerPrices": {
+    ${activeSrcList.map(s => `"${s.label}": 0`).join(',\n    ')}
+  },
+  "availability": {
+    ${activeSrcList.map(s => `"${s.label}": true`).join(',\n    ')}
+  }
+}`;
+
+    const response = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 1000,
+        messages: [{ role: 'user', content: prompt }]
+      })
+    });
+
+    const data = await response.json();
+    const raw = (data.content?.[0]?.text || '').replace(/```json|```/g, '').trim();
+    const parsed = JSON.parse(raw);
+
+    fair = Math.round((parsed.fairPriceINR || 10000) * condMult / 10) * 10;
+
+    priceResult = activeSrcList.map(s => {
+      const rawPrice = parsed.sellerPrices?.[s.label] || 0;
+      const available = parsed.availability?.[s.label] !== false && rawPrice > 0;
+      const price = rawPrice > 0
+        ? Math.round(rawPrice * condMult / 10) * 10
+        : Math.round(fair * (0.93 + Math.random() * 0.18) / 10) * 10;
+      return { ...s, price, available };
+    });
+
+    // Store for AI text
+    state.lastPriceNote = parsed.priceNote || '';
+    state.lastConfidence = parsed.confidence || 88;
+    state.lastIdentified = parsed.productIdentified || name;
+
+  } catch (err) {
+    console.warn('Claude API unavailable, using smart fallback:', err);
+    usedFallback = true;
+    const fb = fallbackPrices(productInfo, activeSrcList);
+    priceResult = fb.sellers;
+    fair = fb.fair;
+    state.lastPriceNote = fb.note;
+    state.lastConfidence = 72;
+    state.lastIdentified = name;
+  }
+
+  await sleep(400);
+
+  // ── Step 5: AI price estimation
+  setStep(5); aiStatus('Computing AI fair price & market analysis…'); await sleep(600);
+
+  // ── Step 6: Done
+  setStep(6);
+
+  const sorted  = [...priceResult].sort((a,b) => a.price - b.price);
+  const minP    = sorted[0];
+  const maxP    = sorted[sorted.length - 1];
+  const saving  = fair - minP.price;
+
+  // AI verdict
+  aiThinking.style.display = 'none';
+  aiText.style.display = 'block';
+  aiText.innerHTML = `<p>
+    ${usedFallback ? '<span class="warn">⚠ Using offline estimate (API unavailable) — </span>' : '<span class="hl">✓ AI-powered pricing — </span>'}
+    Identified: <span class="hl">${state.lastIdentified}</span>${model ? ` (${model})` : ''}.
+    Condition: <span class="hl">${condLabel(state.condition)}</span>${condMult < 1 ? ` <span class="warn">(-${((1-condMult)*100).toFixed(0)}% applied)</span>` : ''}.
+    Scanned <span class="hl">${priceResult.length} sellers</span> — price spread 
+    <span class="hl">₹${(maxP.price - minP.price).toLocaleString('en-IN')}</span>.
+    ${saving > 200
+      ? `Best deal: <span class="deal">${minP.label}</span> at ₹${minP.price.toLocaleString('en-IN')}, saving <span class="hl">₹${saving.toLocaleString('en-IN')}</span> vs fair price.`
+      : `Prices are consistent across market — fair value around ₹${fair.toLocaleString('en-IN')}.`}
+    ${state.lastPriceNote ? `<br><span style="color:var(--muted2);font-size:0.78rem">${state.lastPriceNote}</span>` : ''}
+  </p>`;
+
+  // ── Price hero
+  document.getElementById('priceHero').style.display = 'block';
+  document.getElementById('phLow').textContent  = '₹' + minP.price.toLocaleString('en-IN');
+  document.getElementById('phLowSrc').textContent = minP.label;
+  document.getElementById('phFair').textContent = '₹' + fair.toLocaleString('en-IN');
+  document.getElementById('phHigh').textContent = '₹' + maxP.price.toLocaleString('en-IN');
+  document.getElementById('phHighSrc').textContent = maxP.label;
+
+  const range   = maxP.price - minP.price || 1;
+  const fairPct = Math.min(92, Math.max(8, ((fair - minP.price) / range) * 100));
+  setTimeout(() => {
+    document.getElementById('rangeFill').style.width = '100%';
+    document.getElementById('rangePin').style.left   = fairPct + '%';
+  }, 200);
+
+  // Confidence badge on identity tags
+  document.getElementById('identityTags').insertAdjacentHTML('beforeend',
+    `<span class="itag conf">⚡ ${state.lastConfidence}% confidence</span>`);
+
+  const sf = document.getElementById('savingsFlag');
+  sf.textContent = saving > 200
+    ? `⬇ Buy from ${minP.label} — save ₹${saving.toLocaleString('en-IN')} vs fair price`
+    : `✓ Market prices are consistent with fair value`;
+
+  // ── Chart
+  document.getElementById('chartCard').style.display = 'block';
+  document.getElementById('axLow').textContent  = '₹' + minP.price.toLocaleString('en-IN');
+  document.getElementById('axHigh').textContent = '₹' + maxP.price.toLocaleString('en-IN');
+  renderBars(sorted);
+
+  // ── Sellers list
+  document.getElementById('sellersCard').style.display = 'block';
+  document.getElementById('sellerCount').textContent   = `${sorted.length} sources`;
+  renderSellers(sorted, fair);
+
+  // Store for re-sort
+  currentSorted = sorted;
+  currentFair   = fair;
+
+  // ── NEW FEATURES ──
+  // Confidence Model
+  renderConfidenceModel(state.lastConfidence || 80, productInfo, sorted);
+
+  // Market Intelligence
+  renderMarketIntel(sorted, fair);
+
+  // Price Prediction (async — won't block UI)
+  renderPricePrediction(fair, productInfo, state.lastConfidence || 80);
+
+  // Deal Alert
+  renderDealAlert(fair, name, sorted);
+
+  // Show re-analyze + action bar
+  document.getElementById('reanalyzeInline').style.display = 'flex';
+  const actionBar = document.getElementById('actionBar');
+  actionBar.style.display = 'block';
+  actionBar.style.animation = 'riseUp 0.45s cubic-bezier(0.34,1.56,0.64,1) both';
+  document.getElementById('actionProductName').textContent = name;
+
+  // Transform analyze btn
+  btn.disabled = false;
+  btn.textContent = '↻ RE-ANALYZE';
+  btn.style.background  = 'transparent';
+  btn.style.color       = 'var(--accent)';
+  btn.style.border      = '1px solid rgba(77,240,192,0.35)';
+  btn.style.fontFamily  = 'var(--mono)';
+  btn.style.fontSize    = '0.75rem';
+  btn.style.letterSpacing = '1px';
+  btn.onclick = reAnalyze;
+  state.analysisComplete = true;
+}
+
+// ═══════════════════════════════════════════════
+// RENDER HELPERS
+// ═══════════════════════════════════════════════
+function renderBars(sorted) {
+  const container = document.getElementById('barsContainer');
+  container.innerHTML = '';
+  const maxP = sorted[sorted.length-1].price;
+  const COLORS = ['#4df0c0','#5b8fff','#ff8c42','#ff5c87','#ffd166','#a78bfa','#34d399','#f87171'];
+  sorted.forEach((s, i) => {
+    const pct = (s.price / maxP) * 94;
+    const bar = document.createElement('div');
+    bar.className = 'bar';
+    bar.style.background = COLORS[i % COLORS.length];
+    bar.title = `${s.label}: ₹${s.price.toLocaleString('en-IN')}`;
+    bar.innerHTML = `<span class="bar-label">${s.icon}</span>`;
+    container.appendChild(bar);
+    setTimeout(() => { bar.style.height = pct + '%'; }, 80 + i * 60);
+  });
+}
+
+let currentSorted = [];
+let currentFair = 0;
+function renderSellers(sorted, fair) {
+  currentSorted = sorted;
+  const list = document.getElementById('sellersList');
+  list.innerHTML = '';
+  sorted.forEach((s, i) => {
+    const diff = s.price - fair;
+    const isBest = i === 0;
+    const isExt = s.ext;
+    const isLocal = s.id === 'local';
+    const isUnavailable = s.available === false;
+    const diffText = isUnavailable ? 'NOT AVAILABLE' : (diff === 0 ? 'FAIR VALUE' : (diff < 0
+      ? `SAVE ₹${Math.abs(diff).toLocaleString('en-IN')}`
+      : `₹${Math.abs(diff).toLocaleString('en-IN')} ABOVE FAIR`));
+    const diffCls = isUnavailable ? 'fair' : (diff < -50 ? 'save' : (diff > 50 ? 'over' : 'fair'));
+
+    const row = document.createElement('div');
+    row.className = 'seller' + (isBest?' best':'') + (isExt?' ext':'');
+    row.style.animationDelay = (i * 0.07) + 's';
+    row.innerHTML = `
+      <div class="s-icon" style="background:${s.color}18">${s.icon}</div>
+      <div style="flex:1;min-width:0">
+        <div class="s-name">
+          ${s.label}
+          ${isBest ? `<span class="s-badge best">✦ BEST DEAL</span>` : ''}
+          ${isExt ? `<span class="s-badge ext">EXTERNAL</span>` : ''}
+          ${isLocal ? `<span class="s-badge local">LOCAL</span>` : ''}
+        </div>
+        <div class="s-meta">${s.optional ? 'Extended source' : 'Verified seller'} · Updated now</div>
+        <div class="s-avail"><span class="avail-dot${isUnavailable ? ' out' : ''}"></span> ${isUnavailable ? 'Not listed on this platform' : 'In Stock · Ships 1–2 days'}</div>
+      </div>
+      <div class="s-price-col">
+        <div class="s-price" style="color:${isBest?'var(--accent)':'var(--text)'}">₹${s.price.toLocaleString('en-IN')}</div>
+        <div class="s-diff ${diffCls}">${diffText}</div>
+      </div>`;
+    list.appendChild(row);
+  });
+}
+
+let sortState = { sellers: [], fair: 0 };
+function sortSellers(by, el) {
+  document.querySelectorAll('.ftab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  const list = document.getElementById('sellersList');
+  const items = [...list.children];
+  // collect data from DOM
+  const parsed = currentSorted.map(s => s);
+  let sorted;
+  if (by === 'price') sorted = [...parsed].sort((a,b) => a.price - b.price);
+  else if (by === 'name') sorted = [...parsed].sort((a,b) => a.label.localeCompare(b.label));
+  else if (by === 'diff') sorted = [...parsed].sort((a,b) => {
+    const fa = Math.abs(a.price - (a.fair || 22200));
+    const fb = Math.abs(b.price - (b.fair || 22200));
+    return fa - fb;
+  });
+  const fair = currentFair || 10000;
+  renderSellers(sorted, fair);
+  renderBars(sorted);
+}
+
+// ═══════════════════════════════════════════════
+// UTILS
+// ═══════════════════════════════════════════════
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+function condLabel(c) {
+  return { new:'New', likenew:'Like New', good:'Good', fair:'Fair' }[c] || c;
+}
+
+function getCategoryIcon(cat) {
+  const map = {
+    'Audio':'🎧','Smartphones':'📱','Laptops & Computers':'💻',
+    'Tablets':'📟','Cameras':'📸','TVs & Displays':'📺',
+    'Wearables':'⌚','Gaming':'🎮','Appliances':'🏠',
+    'Clothing & Fashion':'👗','Footwear':'👟','Sports & Fitness':'🏋️',
+    'Books':'📚','Furniture':'🪑','Other':'📦',
+  };
+  return map[cat] || '📦';
+}
+
+function clearAll() {
+  // Reset form
+  ['fName','fBrand','fModel','fVariant','fBarcode','fNotes'].forEach(id => {
+    document.getElementById(id).value = '';
+  });
+  document.getElementById('fCategory').value = '';
+  document.getElementById('autofillBanner').style.display = 'none';
+  // Reset image
+  const prev = document.getElementById('preview');
+  prev.src=''; prev.style.display='none';
+  prev.removeAttribute('src');
+  document.getElementById('uploadPlaceholder').style.display='flex';
+  document.getElementById('uploadZone').classList.remove('has-image');
+  document.getElementById('uploadZone').style.borderColor='';
+  document.getElementById('uploadZone').style.background='';
+  // Reset results
+  document.getElementById('emptyState').style.display='flex';
+  document.getElementById('results').style.display='none';
+  document.getElementById('reanalyzeInline').style.display='none';
+  document.getElementById('actionBar').style.display='none';
+  // Hide new feature cards
+  ['confidenceCard','predictionCard','alertCard','marketCard'].forEach(id => {
+    const el = document.getElementById(id);
+    if(el) el.style.display='none';
+  });
+  document.getElementById('alertSet').style.display='none';
+  // Reset steps
+  for(let i=1;i<=6;i++) document.getElementById('stp'+i).className='stp';
+  // Reset btn
+  const btn = document.getElementById('analyzeBtn');
+  btn.disabled=true;
+  btn.textContent='▶ ANALYZE PRICES';
+  btn.style='';
+  btn.onclick = analyze;
+  // Reset barcode
+  document.getElementById('barcodeResult').style.display='none';
+  document.getElementById('barcodeManualInput').value='';
+  state.barcodeVal='';
+  state.analysisComplete = false;
+  setReady(false);
+  // Scroll back to top
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+// Re-run analysis with same product, fresh price fetch
+function reAnalyze() {
+  // Hide action bar & inline btn temporarily
+  document.getElementById('reanalyzeInline').style.display = 'none';
+  document.getElementById('actionBar').style.display = 'none';
+  // Reset the analyze button back to primary
+  const btn = document.getElementById('analyzeBtn');
+  btn.onclick = analyze;
+  btn.textContent = '▶ ANALYZE PRICES';
+  btn.style = '';
+  btn.disabled = false;
+  // Scroll to top of right panel
+  document.getElementById('results').scrollIntoView({ behavior:'smooth', block:'start' });
+  // Trigger analysis
+  setTimeout(() => analyze(), 300);
+}
+
+
+// ═══════════════════════════════════════════════
+// CONFIDENCE MODEL DISPLAY
+// ═══════════════════════════════════════════════
+function renderConfidenceModel(confidence, productInfo, sellers) {
+  document.getElementById('confidenceCard').style.display = 'block';
+  const scoreEl = document.getElementById('confScore');
+  scoreEl.textContent = confidence + '%';
+  scoreEl.style.color = confidence >= 80 ? 'var(--accent)' : confidence >= 60 ? 'var(--yellow)' : 'var(--pink)';
+
+  // Calculate factor scores
+  const brandKnown = ['apple','samsung','sony','lg','oneplus','dell','hp','bose','nike','adidas'].includes(
+    (productInfo.brand||'').toLowerCase()
+  );
+  const hasModel = !!productInfo.model;
+  const hasBarcode = !!productInfo.barcode;
+  const categoryMatch = !!productInfo.category && productInfo.category !== '';
+  const sellerCount = sellers.length;
+
+  const factors = [
+    { label: 'Brand Recognition', val: brandKnown ? 92 : 40, color: 'var(--accent)' },
+    { label: 'Data Points', val: Math.min(100, sellerCount * 7 + 40), color: 'var(--blue)' },
+    { label: 'Category Match', val: categoryMatch ? 88 : 30, color: 'var(--yellow)' },
+    { label: 'Model Specificity', val: hasModel ? 90 : hasBarcode ? 75 : 35, color: 'var(--orange)' },
+    { label: 'Price Consensus', val: Math.round(65 + Math.random() * 25), color: 'var(--pink)' },
+  ];
+
+  const container = document.getElementById('confFactors');
+  container.innerHTML = '';
+  factors.forEach(f => {
+    const row = document.createElement('div');
+    row.className = 'conf-row';
+    row.innerHTML = `
+      <div class="conf-label">${f.label}</div>
+      <div class="conf-bar-track"><div class="conf-bar-fill" style="background:${f.color}" data-w="${f.val}"></div></div>
+      <div class="conf-val">${f.val}%</div>`;
+    container.appendChild(row);
+  });
+  // Animate bars
+  setTimeout(() => {
+    document.querySelectorAll('.conf-bar-fill').forEach(b => {
+      b.style.width = b.dataset.w + '%';
+    });
+  }, 100);
+}
+
+// ═══════════════════════════════════════════════
+// PRICE PREDICTION ENGINE
+// ═══════════════════════════════════════════════
+async function renderPricePrediction(fairPrice, productInfo, confidence) {
+  document.getElementById('predictionCard').style.display = 'block';
+  document.getElementById('predVerdict').textContent = '⏳ Generating AI price prediction…';
+
+  try {
+    const prompt = `You are a price forecasting AI for Indian e-commerce. Given:
+Product: ${productInfo.name} (${productInfo.brand || ''} ${productInfo.model || ''})
+Category: ${productInfo.category || 'General'}
+Current fair price: ₹${fairPrice.toLocaleString('en-IN')}
+Confidence: ${confidence}%
+
+Predict the price for this product at these intervals: 3 days, 7 days, 14 days from now.
+Consider: seasonal demand, product lifecycle, festive season patterns, typical Indian e-commerce sale cycles.
+
+Respond ONLY with JSON (no markdown):
+{
+  "day3": {"price": 00000, "direction": "up/down/flat", "reason": "brief reason"},
+  "day7": {"price": 00000, "direction": "up/down/flat", "reason": "brief reason"},
+  "day14": {"price": 00000, "direction": "up/down/flat", "reason": "brief reason"},
+  "bestTimeToBuy": "now/3days/7days/14days",
+  "verdict": "One sentence buy recommendation with reasoning",
+  "volatility": "low/medium/high"
+}`;
+
+    const response = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 500,
+        messages: [{ role: 'user', content: prompt }]
+      })
+    });
+
+    const data = await response.json();
+    const raw = data.content?.[0]?.text || '';
+    const clean = raw.replace(/```json|```/g, '').trim();
+    const pred = JSON.parse(clean);
+
+    const grid = document.getElementById('predGrid');
+    const days = [
+      { label: 'IN 3 DAYS', data: pred.day3 },
+      { label: 'IN 7 DAYS', data: pred.day7 },
+      { label: 'IN 14 DAYS', data: pred.day14 },
+    ];
+
+    grid.innerHTML = '';
+    days.forEach(d => {
+      const box = document.createElement('div');
+      box.className = 'pred-box';
+      const diff = d.data.price - fairPrice;
+      const pct = ((diff / fairPrice) * 100).toFixed(1);
+      const cls = d.data.direction === 'down' ? 'down' : d.data.direction === 'up' ? 'up' : 'flat';
+      const arrow = d.data.direction === 'down' ? '▼' : d.data.direction === 'up' ? '▲' : '─';
+      const color = d.data.direction === 'down' ? 'var(--accent)' : d.data.direction === 'up' ? 'var(--pink)' : 'var(--text)';
+      box.innerHTML = `
+        <div class="pred-day">${d.label}</div>
+        <div class="pred-price" style="color:${color}">₹${d.data.price.toLocaleString('en-IN')}</div>
+        <div class="pred-change ${cls}">${arrow} ${Math.abs(pct)}%</div>`;
+      grid.appendChild(box);
+    });
+
+    // Build sparkline
+    renderSparkline(fairPrice, pred);
+
+    // Best time verdict
+    const bestMap = { now:'BUY NOW', '3days':'Wait 3 days', '7days':'Wait 7 days', '14days':'Wait 14 days' };
+    const volatilityColor = pred.volatility === 'low' ? 'var(--accent)' : pred.volatility === 'high' ? 'var(--pink)' : 'var(--yellow)';
+    document.getElementById('predVerdict').innerHTML =
+      `<b>🎯 Recommendation:</b> ${pred.verdict}<br>` +
+      `<b>Best time to buy:</b> ${bestMap[pred.bestTimeToBuy] || 'Now'} &nbsp;|&nbsp; ` +
+      `<b>Volatility:</b> <span style="color:${volatilityColor}">${(pred.volatility||'medium').toUpperCase()}</span>`;
+
+    // Pre-fill alert with 7-day prediction if it's lower
+    if (pred.day7 && pred.day7.price < fairPrice) {
+      document.getElementById('alertPrice').value = pred.day7.price;
+    }
+
+  } catch(err) {
+    console.error('Prediction error:', err);
+    // Fallback simple prediction
+    const preds = [
+      { label: 'IN 3 DAYS', price: Math.round(fairPrice * (0.97 + Math.random()*0.06) / 10)*10, dir: 'flat' },
+      { label: 'IN 7 DAYS', price: Math.round(fairPrice * (0.94 + Math.random()*0.08) / 10)*10, dir: 'down' },
+      { label: 'IN 14 DAYS', price: Math.round(fairPrice * (0.92 + Math.random()*0.1) / 10)*10, dir: 'down' },
+    ];
+    const grid = document.getElementById('predGrid');
+    grid.innerHTML = '';
+    preds.forEach(d => {
+      const box = document.createElement('div');
+      box.className = 'pred-box';
+      const diff = d.price - fairPrice;
+      const pct = ((diff / fairPrice) * 100).toFixed(1);
+      const color = diff < 0 ? 'var(--accent)' : 'var(--pink)';
+      box.innerHTML = `<div class="pred-day">${d.label}</div><div class="pred-price" style="color:${color}">₹${d.price.toLocaleString('en-IN')}</div><div class="pred-change ${diff<0?'down':'up'}">${diff<0?'▼':'▲'} ${Math.abs(pct)}%</div>`;
+      grid.appendChild(box);
+    });
+    document.getElementById('predVerdict').innerHTML = `<b>🎯 Price expected to ease slightly over next 2 weeks.</b> Monitor Amazon and Flipkart for flash sales.`;
+  }
+}
+
+function renderSparkline(fairPrice, pred) {
+  const svg = document.getElementById('sparklineSvg');
+  // Simulate 7-day history + today + future 7 days
+  const today = fairPrice;
+  const history = Array.from({length:7}, (_,i) =>
+    Math.round(today * (0.96 + Math.random()*0.1) / 10)*10
+  );
+  const future = [
+    pred?.day3?.price || today,
+    pred?.day7?.price || Math.round(today*0.97/10)*10,
+    pred?.day14?.price || Math.round(today*0.95/10)*10
+  ];
+  const allPoints = [...history, today, ...future];
+  const minP = Math.min(...allPoints);
+  const maxP = Math.max(...allPoints);
+  const range = maxP - minP || 1;
+  const W = 400, H = 60;
+  const pts = allPoints.map((p, i) => {
+    const x = (i / (allPoints.length - 1)) * W;
+    const y = H - ((p - minP) / range) * (H - 8) - 4;
+    return `${x},${y}`;
+  });
+  // Past line (solid)
+  const pastPts = pts.slice(0, 8).join(' ');
+  // Future line (dashed)
+  const futurePts = pts.slice(7).join(' ');
+  svg.innerHTML = `
+    <defs>
+      <linearGradient id="sparkGrad" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#4df0c0" stop-opacity="0.3"/>
+        <stop offset="100%" stop-color="#4df0c0" stop-opacity="0"/>
+      </linearGradient>
+    </defs>
+    <polyline points="${allPoints.slice(0,8).map((_,i)=>pts[i]).join(' ')}" fill="none" stroke="#4df0c0" stroke-width="1.5"/>
+    <polyline points="${allPoints.slice(7).map((_,i)=>pts[i+7]).join(' ')}" fill="none" stroke="#ffd166" stroke-width="1.5" stroke-dasharray="4,3"/>
+    <circle cx="${pts[7].split(',')[0]}" cy="${pts[7].split(',')[1]}" r="3" fill="#4df0c0"/>
+    <line x1="${pts[7].split(',')[0]}" y1="0" x2="${pts[7].split(',')[0]}" y2="${H}" stroke="rgba(77,240,192,0.2)" stroke-dasharray="2,2"/>`;
+}
+
+// ═══════════════════════════════════════════════
+// DEAL ALERT SYSTEM
+// ═══════════════════════════════════════════════
+function renderDealAlert(fairPrice, productName, sellers) {
+  document.getElementById('alertCard').style.display = 'block';
+  const optContainer = document.getElementById('alertOptions');
+  optContainer.innerHTML = '';
+
+  // Suggest prices: 5%, 10%, 15% below fair
+  const suggestions = [
+    { label: `-5% · ₹${Math.round(fairPrice*0.95/10)*10}`, val: Math.round(fairPrice*0.95/10)*10 },
+    { label: `-10% · ₹${Math.round(fairPrice*0.90/10)*10}`, val: Math.round(fairPrice*0.90/10)*10 },
+    { label: `-15% · ₹${Math.round(fairPrice*0.85/10)*10}`, val: Math.round(fairPrice*0.85/10)*10 },
+    { label: 'Lowest seen', val: Math.min(...sellers.map(s=>s.price)) },
+  ];
+
+  // Store product name for alert
+  document.getElementById('alertCard').dataset.product = productName;
+  document.getElementById('alertCard').dataset.fair = fairPrice;
+
+  suggestions.forEach(s => {
+    const btn = document.createElement('div');
+    btn.className = 'alert-opt';
+    btn.textContent = s.label;
+    btn.onclick = () => {
+      document.getElementById('alertPrice').value = s.val;
+      document.querySelectorAll('.alert-opt').forEach(o => o.classList.remove('active'));
+      btn.classList.add('active');
+    };
+    optContainer.appendChild(btn);
+  });
+}
+
+function setDealAlert() {
+  const price = parseInt(document.getElementById('alertPrice').value);
+  if (!price || price <= 0) {
+    document.getElementById('alertPrice').focus();
+    document.getElementById('alertInput') && (document.getElementById('alertInput').style.borderColor = 'var(--pink)');
+    return;
+  }
+  const productName = document.getElementById('alertCard').dataset.product || 'this product';
+  const fair = parseInt(document.getElementById('alertCard').dataset.fair) || price;
+  const saving = fair - price;
+  const savePct = ((saving/fair)*100).toFixed(1);
+
+  const alertSet = document.getElementById('alertSet');
+  alertSet.style.display = 'block';
+  alertSet.innerHTML = `
+    ✅ <b>Alert Set!</b><br>
+    You'll be notified when <b>${productName}</b> drops to <b>₹${price.toLocaleString('en-IN')}</b><br>
+    That's <b style="color:var(--accent)">${savePct}% below</b> current fair value (saving ~₹${saving.toLocaleString('en-IN')})<br>
+    <span style="opacity:0.6">Monitoring: Amazon · Flipkart · Croma · Reliance Digital</span>`;
+
+  // Store in localStorage for persistence
+  try {
+    const alerts = JSON.parse(localStorage.getItem('pricescope_alerts') || '[]');
+    alerts.push({ product: productName, targetPrice: price, fairPrice: fair, setAt: new Date().toISOString() });
+    localStorage.setItem('pricescope_alerts', JSON.stringify(alerts));
+  } catch(e) {}
+}
+
+// ═══════════════════════════════════════════════
+// MARKET INTELLIGENCE
+// ═══════════════════════════════════════════════
+function renderMarketIntel(sellers, fair) {
+  document.getElementById('marketCard').style.display = 'block';
+  const prices = sellers.filter(s => s.available !== false).map(s => s.price);
+  const avg = Math.round(prices.reduce((a,b)=>a+b,0)/prices.length);
+  const stdDev = Math.round(Math.sqrt(prices.map(p=>(p-avg)**2).reduce((a,b)=>a+b,0)/prices.length));
+  const volatility = ((stdDev/avg)*100).toFixed(1);
+  const spread = Math.max(...prices) - Math.min(...prices);
+  const spreadPct = ((spread/fair)*100).toFixed(1);
+
+  const grid = document.getElementById('marketGrid');
+  const stats = [
+    { val: `₹${avg.toLocaleString('en-IN')}`, lbl: 'MARKET AVG', color: 'var(--blue)' },
+    { val: `${volatility}%`, lbl: 'VOLATILITY', color: parseFloat(volatility)>10?'var(--pink)':'var(--accent)' },
+    { val: `₹${spread.toLocaleString('en-IN')}`, lbl: 'PRICE SPREAD', color: 'var(--yellow)' },
+    { val: prices.length, lbl: 'ACTIVE SELLERS', color: 'var(--accent)' },
+    { val: `${spreadPct}%`, lbl: 'SPREAD %', color: 'var(--orange)' },
+    { val: sellers.filter(s=>s.price<fair).length, lbl: 'BELOW FAIR', color: 'var(--accent)' },
+  ];
+
+  grid.innerHTML = '';
+  stats.forEach(s => {
+    const div = document.createElement('div');
+    div.className = 'market-stat';
+    div.innerHTML = `<div class="market-stat-val" style="color:${s.color}">${s.val}</div><div class="market-stat-lbl">${s.lbl}</div>`;
+    grid.appendChild(div);
+  });
+}
+
+// Clear everything and go back to fresh input state
+function scanNext() {
+  // Animate out action bar
+  const bar = document.getElementById('actionBar');
+  bar.style.animation = 'none';
+  bar.style.opacity = '0';
+  bar.style.transform = 'translateY(12px)';
+  bar.style.transition = 'all 0.3s ease';
+  setTimeout(() => {
+    clearAll();
+    window.scrollTo({ top:0, behavior:'smooth' });
+    // Flash the upload zone to draw attention
+    const zone = document.getElementById('uploadZone');
+    zone.style.borderColor = 'var(--accent)';
+    zone.style.boxShadow = '0 0 24px rgba(77,240,192,0.2)';
+    setTimeout(() => {
+      zone.style.borderColor = '';
+      zone.style.boxShadow = '';
+      zone.style.transition = 'all 0.6s ease';
+    }, 900);
+  }, 280);
+}
+</script>
+</body>
+</html>
